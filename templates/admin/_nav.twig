@@ -1,0 +1,11 @@
+{# expects: active #}
+<nav class="admin-nav">
+    {% if site %}<a href="{{ url('admin') }}" class="{{ active == 'site' ? 'active' : '' }}">{{ icon('activity') }} {{ t('site_admin') }}{% if multi_site %}: {{ site.title() }}{% endif %}</a>{% endif %}
+    {% if is_global_admin %}
+        <a href="{{ root_url('admin/sites') }}" class="{{ active == 'sites' ? 'active' : '' }}">{{ icon('layers') }} {{ t('manage_sites') }}</a>
+        <a href="{{ root_url('admin/users') }}" class="{{ active == 'users' ? 'active' : '' }}">{{ icon('user') }} {{ t('local_users') }}</a>
+        <a href="{{ root_url('admin/roles') }}" class="{{ active == 'roles' ? 'active' : '' }}">{{ icon('users') }} {{ t('role_mapping') }}</a>
+        <a href="{{ root_url('admin/pdf') }}" class="{{ active == 'pdf' ? 'active' : '' }}">{{ icon('printer') }} {{ t('pdf_layouts') }}</a>
+        <a href="{{ root_url('admin/settings') }}" class="{{ active == 'settings' ? 'active' : '' }}">{{ icon('settings') }} {{ t('settings') }}</a>
+    {% endif %}
+</nav>

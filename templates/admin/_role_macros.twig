@@ -1,0 +1,43 @@
+{% macro role_select(name, roles, selected, allow_empty) %}
+    <select name="{{ name }}">
+        {% if allow_empty %}<option value="">{{ t('inherit') }}</option>{% endif %}
+        {% for r in roles %}<option value="{{ r }}" {{ selected == r ? 'selected' }}>{{ t('role_' ~ r) }}</option>{% endfor %}
+    </select>
+{% endmacro %}
+
+{% macro mapping_tables(rc, roles) %}
+    {% import _self as m %}
+    <h3>{{ icon('user') }} {{ t('users') }}</h3>
+    <div class="table-wrap">
+    <table class="table" data-repeat>
+        <thead><tr><th>{{ t('username') }}</th><th style="width:200px">{{ t('role') }}</th><th style="width:60px"></th></tr></thead>
+        <tbody>
+        {% for name, role in rc.users %}
+            <tr><td><input type="text" name="user_name[]" value="{{ name }}" maxlength="100"></td><td>{{ m.role_select('user_role[]', roles, role, false) }}</td>
+                <td><button type="button" class="btn small ghost" data-remove-row title="{{ t('remove') }}">{{ icon('x') }}</button></td></tr>
+        {% endfor %}
+        <tr><td><input type="text" name="user_name[]" placeholder="jdoe" maxlength="100"></td><td>{{ m.role_select('user_role[]', roles, 'editor', false) }}</td>
+            <td><button type="button" class="btn small ghost" data-remove-row title="{{ t('remove') }}">{{ icon('x') }}</button></td></tr>
+        </tbody>
+    </table>
+    </div>
+    <button type="button" class="btn small" data-add-row>{{ icon('plus') }} {{ t('add_row') }}</button>
+
+    <h3 style="margin-top:24px">{{ icon('users') }} {{ t('groups') }}</h3>
+    <p class="hint">{{ t('groups_help') }}</p>
+    <div class="table-wrap">
+    <table class="table" data-repeat>
+        <thead><tr><th>{{ t('group') }}</th><th style="width:200px">{{ t('role') }}</th><th style="width:60px"></th></tr></thead>
+        <tbody>
+        {% for name, role in rc.groups %}
+            <tr><td><input type="text" name="group_name[]" value="{{ name }}" maxlength="500"></td><td>{{ m.role_select('group_role[]', roles, role, false) }}</td>
+                <td><button type="button" class="btn small ghost" data-remove-row title="{{ t('remove') }}">{{ icon('x') }}</button></td></tr>
+        {% endfor %}
+        <tr><td><input type="text" name="group_name[]" placeholder="CN=Docs-Editors,OU=Groups,DC=corp,DC=example" maxlength="500"></td>
+            <td>{{ m.role_select('group_role[]', roles, 'editor', false) }}</td>
+            <td><button type="button" class="btn small ghost" data-remove-row title="{{ t('remove') }}">{{ icon('x') }}</button></td></tr>
+        </tbody>
+    </table>
+    </div>
+    <button type="button" class="btn small" data-add-row>{{ icon('plus') }} {{ t('add_row') }}</button>
+{% endmacro %}

@@ -1,0 +1,84 @@
+{% extends 'layout.twig' %}
+{% block title %}{{ t('manage_sites') }}{% endblock %}
+{% block content %}
+    <h1>{{ t('admin') }}</h1>
+    {% include 'admin/_nav.twig' with {'active': 'sites'} %}
+    {% if implicit %}<div class="flash flash-info">{{ icon('info') }}<div>{{ t('sites_implicit') }}</div></div>{% endif %}
+
+    <div class="card">
+        <div class="card-head">
+            <h3>{{ icon('layers') }} {{ t('manage_sites') }}</h3>
+            <a class="btn primary small" href="{{ root_url('admin/sites/edit') }}">{{ icon('plus') }} {{ t('new_site') }}</a>
+        </div>
+        <div class="card-body hint">{{ t('sites_help') }}</div>
+        <div class="table-wrap">
+        <table class="table">
+            <thead>
+            <tr><th>{{ t('site_name') }}</th><th>{{ t('hosts') }}</th><th>{{ t('access') }}</th><th>{{ t('storage') }}</th><th></th></tr>
+            </thead>
+            {% for r in rows %}
+                {% set s = r.site %}
+                <tr>
+                    <td><a href="{{ r.url }}"><strong>{{ s.title() }}</strong></a>
+                        {% if s.id == default_id %}<span class="badge badge-accent">{{ t('default') }}</span>{% endif %}<br>
+                        <small class="muted"><code>{{ s.id }}</code> · <a href="{{ r.prefix_url }}">{{ r.prefix_url }}</a></small></td>
+                    <td>{% for h in s.hosts %}<code>{{ h }}</code><br>{% else %}<span class="muted">—</span>{% endfor %}</td>
+                    <td class="small">{{ t('min_read_role') }}: {{ t('role_' ~ s.readRole) }}<br>{{ t('min_edit_role') }}: {{ t('role_' ~ s.editRole) }}
+                        {% if s.hasRoleMappings() %}<br><span class="badge">{{ t('own_role_mapping') }}</span>{% endif %}</td>
+                    <td class="path-cell">
+                        <code class="path">{{ r.dir }}</code>
+                        <details class="path-details">
+                            <summary class="small muted">{{ t('path_subfolders') }}</summary>
+                            <ul class="path-list">
+                                {% for p in r.paths %}
+                                    <li><code class="path">{{ p.path }}</code> {{ _self.state(p, true) }}</li>
+                                {% endfor %}
+                            </ul>
+                        </details>
+                    </td>
+                    <td class="nowrap">
+                        <a class="btn small" href="{{ root_url('admin/sites/edit') }}?id={{ s.id|url_encode }}">{{ icon('edit') }} {{ t('edit') }}</a>
+                        {% if rows|length > 1 %}
+                            <form method="post" action="{{ root_url('admin/sites/remove') }}" class="inline" data-confirm="{{ t('confirm_remove_site') }}">
+                                <input type="hidden" name="_csrf" value="{{ csrf }}">
+                                <input type="hidden" name="id" value="{{ s.id }}">
+                                <button class="btn small danger" type="submit" title="{{ t('remove') }}">{{ icon('trash') }}</button>
+                            </form>
+                        {% endif %}
+                    </td>
+                </tr>
+            {% endfor %}
+        </table>
+        </div>
+    </div>
+    {% if host_patterns|length %}
+        <p class="hint">{{ t('host_patterns') }}: {% for p in host_patterns %}<code>{{ p }}</code> {% endfor %}</p>
+    {% endif %}
+
+    <div class="card">
+        <div class="card-head"><h3>{{ icon('folder') }} {{ t('data_paths') }}</h3></div>
+        <div class="card-body hint">{{ t('data_paths_hint') }}</div>
+        <div class="table-wrap">
+            <table class="table kv paths-table">
+                {% for p in data_paths %}
+                    <tr>
+                        <th>{{ t(p.label) }}</th>
+                        <td><code class="path">{{ p.path }}</code></td>
+                        <td class="nowrap">{{ _self.state(p, p.needs_write) }}</td>
+                    </tr>
+                {% endfor %}
+            </table>
+        </div>
+    </div>
+{% endblock %}
+
+{# exists / created on first use / not writable #}
+{% macro state(p, needs_write) %}
+    {% if not p.exists %}
+        {% if p.writable %}<span class="badge">{{ t('path_created_on_use') }}</span>{% else %}<span class="badge badge-archived">{{ t('path_missing') }}</span>{% endif %}
+    {% elseif needs_write and not p.writable %}
+        <span class="badge badge-archived">{{ t('path_read_only') }}</span>
+    {% else %}
+        <span class="badge badge-ok">{{ needs_write ? t('path_writable') : t('path_ok') }}</span>
+    {% endif %}
+{% endmacro %}

@@ -1,0 +1,30 @@
+# Apache configuration (mod_rewrite). Point DocumentRoot to this "public" folder.
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    # Pass the Authorization header for basic auth setups
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^ index.php [QSA,L]
+</IfModule>
+
+<Files "router.php">
+    Require all denied
+</Files>
+
+<IfModule mod_headers.c>
+    Header set X-Content-Type-Options "nosniff"
+    Header set Referrer-Policy "same-origin"
+</IfModule>
+
+# Integrated authentication (see docs/INSTALL.md). Example: protect only /login
+# so that anonymous visitors can still read public pages:
+#
+# <If "%{REQUEST_URI} =~ m#/login/#">
+#     AuthType GSSAPI
+#     AuthName "pdocu"
+#     GssapiCredStore keytab:/etc/apache2/http.keytab
+#     Require valid-user
+# </If>

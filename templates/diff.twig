@@ -1,0 +1,37 @@
+{% extends 'layout.twig' %}
+{% block title %}{{ t('compare') }}: {{ title }}{% endblock %}
+{% block content %}
+    <div class="page-header">
+        <div>
+            <h1>{{ t('compare') }}</h1>
+            <div class="page-meta"><span>{{ icon('file') }} {{ title }}</span><span class="badge">+{{ stats.added }} / −{{ stats.removed }}</span></div>
+        </div>
+        <div class="actions"><a class="btn" href="{{ url('history/' ~ path) }}">{{ icon('clock') }} {{ t('history') }}</a></div>
+    </div>
+    <div class="diff-head">
+        <div class="diff-a"><strong>A</strong> · {{ a.id == 'current' ? t('current') : a.id|rev_date }} — v{{ a.d.versionLabel() }} · {{ t('rev_short') }} {{ a.d.revision }} · {{ a.d.modifiedBy }}</div>
+        <div class="diff-b"><strong>B</strong> · {{ b.id == 'current' ? t('current') : b.id|rev_date }} — v{{ b.d.versionLabel() }} · {{ t('rev_short') }} {{ b.d.revision }} · {{ b.d.modifiedBy }}</div>
+    </div>
+    {% if meta_changes|length > 0 %}
+        <div class="card"><table class="table">
+            <thead><tr><th>{{ t('field') }}</th><th>A</th><th>B</th></tr></thead>
+            {% for m in meta_changes %}<tr><td>{{ t(m.field) }}</td><td class="del">{{ m.old }}</td><td class="add">{{ m.new }}</td></tr>{% endfor %}
+        </table></div>
+    {% endif %}
+    {% if stats.added == 0 and stats.removed == 0 %}
+        <div class="empty">{{ t('no_content_changes') }}</div>
+    {% else %}
+        <table class="diff">
+            {% for o in ops %}
+                {% if o.op == '…' %}
+                    <tr class="skip"><td colspan="3">⋯ {{ t('unchanged_lines', {'count': o.count}) }}</td></tr>
+                {% else %}
+                    <tr class="{{ o.op == '+' ? 'add' : (o.op == '-' ? 'del' : 'eq') }}">
+                        <td class="ln">{{ o.a }}</td><td class="ln">{{ o.b }}</td>
+                        <td class="code"><span class="sign">{{ o.op == '=' ? ' ' : o.op }}</span>{{ o.line }}</td>
+                    </tr>
+                {% endif %}
+            {% endfor %}
+        </table>
+    {% endif %}
+{% endblock %}

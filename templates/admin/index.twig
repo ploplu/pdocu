@@ -1,0 +1,77 @@
+{% extends 'layout.twig' %}
+{% block title %}{{ t('admin') }}{% endblock %}
+{% block content %}
+    <h1>{{ t('admin') }}</h1>
+    {% include 'admin/_nav.twig' with {'active': 'site'} %}
+
+    <div class="card">
+        <div class="card-head"><h3>{{ icon('user') }} {{ t('identity_check') }}</h3></div>
+        <table class="table kv">
+            <tr><th>{{ t('detected_user') }}</th><td><code>{{ server_user.detected ?: '—' }}</code></td></tr>
+            <tr><th>{{ t('normalized_user') }}</th><td><code>{{ server_user.normalized ?: '—' }}</code></td></tr>
+            <tr><th>{{ t('source') }}</th><td>{{ server_user.source }}</td></tr>
+            <tr><th>{{ t('role') }}</th><td><span class="role-badge role-{{ server_user.role }}">{{ t('role_' ~ server_user.role) }}</span>
+                {% if is_global_admin %} <span class="badge">{{ t('global_admin') }}</span>{% endif %}</td></tr>
+            <tr><th>LDAP</th><td>{{ server_user.ldap_enabled ? t('enabled') : t('disabled') }}{{ server_user.ldap_ext ? '' : ' (ext-ldap ' ~ t('missing') ~ ')' }}</td></tr>
+            <tr><th>PHP</th><td>{{ php_version }} · {{ server_software }}</td></tr>
+        </table>
+    </div>
+
+    <div class="card">
+        <div class="card-head"><h3>{{ icon('search') }} {{ t('search_index') }}</h3>
+            <form method="post" action="{{ url('admin/reindex') }}">
+                <input type="hidden" name="_csrf" value="{{ csrf }}">
+                <button class="btn small" type="submit">{{ icon('refresh') }} {{ t('rebuild_index') }}</button>
+            </form>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-head"><h3>{{ icon('lock') }} {{ t('active_locks') }}</h3></div>
+        {% if locks|length == 0 %}<div class="card-body muted">{{ t('none') }}</div>{% else %}
+            <table class="table">
+                <thead><tr><th>{{ t('page') }}</th><th>{{ t('author') }}</th><th>{{ t('since') }}</th><th>{{ t('expires') }}</th><th></th></tr></thead>
+                {% for l in locks %}
+                    <tr>
+                        <td><a href="{{ page_url(l.path) }}">{{ l.path }}</a></td><td>{{ l.user }}</td>
+                        <td>{{ l.since|date('Y-m-d H:i') }}</td><td>{{ l.expires|date('H:i') }}</td>
+                        <td>
+                            <form method="post" action="{{ url('admin/unlock') }}" class="inline">
+                                <input type="hidden" name="_csrf" value="{{ csrf }}">
+                                <input type="hidden" name="path" value="{{ l.path }}">
+                                <button class="btn small" type="submit">{{ t('break_lock') }}</button>
+                            </form>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </table>
+        {% endif %}
+    </div>
+
+    <div class="card">
+        <div class="card-head"><h3>{{ icon('trash') }} {{ t('deleted_pages') }}</h3></div>
+        <div class="card-body">
+            {% if deleted|length == 0 %}<span class="muted">{{ t('none') }}</span>{% else %}
+                <ul>
+                    {% for p in deleted %}
+                        <li><a href="{{ url('history/' ~ p.path) }}">{{ p.title }}</a> <span class="muted">/{{ p.path }} · {{ p.last|rev_date }}</span></li>
+                    {% endfor %}
+                </ul>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-head"><h3>{{ icon('activity') }} {{ t('recent_activity') }}</h3></div>
+        <div class="card-body">
+            {% if activity|length == 0 %}<span class="muted">{{ t('none') }}</span>{% else %}
+                <ul class="activity">
+                    {% for e in activity %}
+                        <li><time>{{ e.t|iso_date }}</time><strong>{{ e.user }}</strong><code>{{ e.event }}</code>
+                            <span class="muted">{{ e.path ?? e.id ?? e.file ?? e.layout ?? '' }}</span></li>
+                    {% endfor %}
+                </ul>
+            {% endif %}
+        </div>
+    </div>
+{% endblock %}

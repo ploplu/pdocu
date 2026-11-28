@@ -1,0 +1,8 @@
+{
+    "name": "Handbook",
+    "description": "Navigation on the right, article first. Centred header with a large search field.",
+    "author": "pdocu",
+    "version": "1.0",
+    "scheme": "auto",
+    "preview": ["#ffffff", "#f8fafc", "#7c3aed", "#111827"]
+}

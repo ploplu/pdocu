@@ -1,0 +1,609 @@
+# pdocu – Installation & Operation
+
+pdocu is a flat-file documentation system: Markdown pages and XML descriptors in a
+folder tree, wiki-style history, edit locks, full-text search, HTML/PDF export, and
+roles mapped from web-server authentication and optionally Active Directory groups.
+
+## Requirements
+
+- PHP 8.3 (8.2 works) with `mbstring`, `dom`, `simplexml`, `fileinfo`, `zip`, `gd`
+  (images in PDFs) and optionally `ldap` (AD groups) and `intl` (better slugs)
+- Composer
+- IIS 10 with URL Rewrite + FastCGI, **or** Apache 2.4 with mod_rewrite, **or** nginx + PHP-FPM
+
+## Layout
+
+```
+config/                    config.php (defaults), config.local.php (your overrides), roles.xml, sites.xml
+data/sites/<id>/content/   the documentation of a site: folders, page.md + page.xml, _folder.xml, _media/
+data/sites/<id>/history/   one snapshot per saved revision (path "/" → "~")
+data/sites/<id>/index/     search index (rebuilt automatically / from the admin page)
+data/sites/<id>/locks/     edit locks
+public/                    web root (index.php, assets, web.config, .htaccess, login/)
+themes/<id>/               themes: theme.json, theme.css, templates/, assets/ (outside the web root)
+```
+
+## Sites
+
+A **site** is an independent documentation space for a project, product or piece of software.
+Each site has its own folder tree, history, search index, edit locks, default language and
+optionally its own access rules and role mapping. Sites are defined in `config/sites.xml`
+(or under **Admin → Sites**, which only global admins can see).
+
+A request is assigned to a site in this order:
+
+1. **Path prefix**: `/s/<id>/…` works on every host, e.g. `https://docs.example.com/s/erp/p/install`.
+2. **Host name**: a `<host>` of the site (`erp.docs.example.com`, or a wildcard such as `erp.*`),
+   or a global `<host-pattern>{site}.docs.example.com</host-pattern>` that maps every subdomain
+   to the site with the same id.
+3. **Default site**: `<sites default="docs">`, or the only site if there is just one.
+4. Otherwise the visitor gets a neutral start page at `/start` with sign-in and an all-sites
+   search box.
+
+So `https://erp.docs.example.com/p/install` opens the article directly in the ERP site.
+
+**No site list:** pdocu never lists the sites. There is no site switcher and no overview page,
+so people reach a site only through the address they were given (its host name or
+`/s/<id>/`). Only global admins see all sites, under Admin → Sites.
+
+**Isolation:** a site opened through its own host name shows only itself. All-sites search is
+hidden there, and `/s/<other>/` returns 404.
+
+```xml
+<sites default="docs">
+  <host-pattern>{site}.docs.example.com</host-pattern>
+  <site id="docs" title="Documentation"/>
+  <site id="erp" title="ERP Suite" lang="de" read="reader">
+    <host>erp.example.com</host>
+    <roles default="reader">
+      <user name="jdoe" role="editor"/>
+      <group name="ERP-Editors" role="editor"/>
+    </roles>
+  </site>
+</sites>
+```
+
+- `read` / `edit` raise the minimum role for the whole site. Folder and page ACLs can raise it further.
+- Within a site, roles are resolved in this order:
+  1. global admins (`roles.xml` user entries with role admin) are admins on every site;
+  2. the site's `<user>` entry;
+  3. the global `<user>` entry;
+  4. the highest matching group across site and global `<group>` entries;
+  5. the site `default`, else the global default.
+- Only global admins manage sites and `roles.xml`. Site admins manage their own site:
+  delete pages, set ACLs, rebuild the index, break locks.
+- Removing a site in the UI only unregisters it. Its files stay in `data/sites/<id>/`.
+- Upgrading from a version without sites: either move `data/content` to `data/sites/<id>/content`,
+  or keep it in place with `<site id="docs" dir="">`. Without any `sites.xml`, everything is a
+  single implicit site that uses the old layout.
+
+**Subdomains on the web server.** Add DNS records (or a wildcard `*.docs.example.com`) that point to the server.
+- **IIS:** add host-name bindings for each subdomain to the same site. IIS 10 also supports a
+  wildcard host binding `*.docs.example.com`. Use a matching (wildcard) certificate.
+- **Apache:** `ServerAlias *.docs.example.com`.
+- **nginx:** `server_name docs.example.com *.docs.example.com;`.
+
+**One sign-in for all sites:** by default (`'session_domain' => 'auto'`), the session cookie is
+shared across the common parent domain of the site hosts. For example,
+`erp.docs.example.com` and `hr.docs.example.com` share `docs.example.com`, so switching sites
+doesn't ask you to sign in again, and signing out ends the session everywhere.
+
+- Hosts that share no parent domain with another site keep a cookie of their own. This also
+  applies to IP addresses, `localhost` and public suffixes such as `co.uk`.
+- To pick the domain yourself, set `'session_domain' => 'docs.example.com'`.
+- To give every host its own sign-in, set `'session_domain' => null`.
+
+Every host below the shared domain receives the cookie, so only use a domain whose subdomains
+you control.
+
+Only `public/` may be the web root. The web server account needs **write** access
+to `data/` (and to `config/roles.xml` if you want to edit roles in the admin UI).
+
+## Setup
+
+```bash
+composer install --no-dev --optimize-autoloader
+```
+
+Create `config/config.local.php` with only the settings you change:
+
+```php
+<?php
+return [
+    'app_name' => 'Company Docs',
+    'auth' => ['trusted_proxies' => []],
+    'ldap' => [
+        'enabled' => true,
+        'uri' => 'ldaps://dc01.corp.example',
+        'base_dn' => 'DC=corp,DC=example',
+        'bind_dn' => 'CN=svc-pdocu,OU=Service,DC=corp,DC=example',
+        'bind_password' => '…',
+    ],
+];
+```
+
+**Paths:** pdocu uses forward slashes for every filesystem path, on Windows too:
+`D:/pdocu/data/sites/lgs`, not `D:\pdocu/data/sites/lgs`. PHP on Windows accepts them everywhere.
+Paths in the config (`*_dir` and `*_file` settings) are converted automatically, so either spelling
+works there. UNC shares become `//server/share/…`.
+
+Copy `config/roles.example.xml` to `config/roles.xml` and add yourself as admin. Later changes
+can be made in **Admin → Role mapping**. For several sites, `config/sites.example.xml` is a
+starting point for `config/sites.xml`, or create them in **Admin → Sites**.
+
+```xml
+<roles default="reader" anonymous="public">
+  <user name="jdoe" role="admin"/>
+  <group name="Docs-Editors" role="editor"/>
+</roles>
+```
+
+## Username detection
+
+The username comes from the web server, so pdocu has no login form. Sources are tried
+in the order of `auth.sources`:
+
+| Source    | Where it comes from |
+|-----------|--------------------|
+| `server`  | `REMOTE_USER`, `AUTH_USER`, `LOGON_USER` (IIS Windows auth, Apache Kerberos/basic, nginx `$remote_user`) |
+| `proxy`   | `X-Remote-User` header, **only** from IPs listed in `auth.trusted_proxies` |
+| `session` | the name remembered after visiting `/login/` |
+
+`CORP\jdoe` and `jdoe@CORP.EXAMPLE` both become `jdoe`. Set `strip_domain => false`
+to keep `corp\jdoe`. **Admin → Your identity** shows what the server delivers.
+
+### IIS
+
+1. Install URL Rewrite and PHP (FastCGI), then point the site to `public/`.
+2. Choose one:
+   - **All users signed in:** disable Anonymous, enable Windows Authentication.
+   - **Public reading, optional sign-in:** keep Anonymous on. Unlock the auth sections once
+     (see the comment in `public/web.config`). `/login/` then requires Windows auth and remembers
+     the user in the session.
+3. Grant `IIS AppPool\<pool>` modify rights on `data\`.
+
+### Apache
+
+Set `DocumentRoot` to `public/` with `AllowOverride All`. For Kerberos SSO use
+`mod_auth_gssapi`, either for the whole site or only for `/login/` (see `public/.htaccess`).
+
+### nginx
+
+See `nginx.conf.example`, which covers basic auth on `/login/` and an `auth_request` / SSO proxy header.
+
+## Local users
+
+Local accounts are for people without a directory or Windows account: external partners,
+installations without integrated authentication, or an emergency admin. They sign in with
+user name and password at `/signin`. If Windows sign-in is also enabled, the same page offers
+"Sign in with your organisation account".
+
+- **Manage accounts** under **Admin → Users** (global admins only). You can create, edit, disable
+  or delete accounts, reset passwords, and generate a random password. A generated password is
+  shown once and must be changed at first sign-in.
+- **Users manage their own account** under **My account** in the user menu: password and display name.
+- **Create the first admin** (or recover access) from the command line:
+
+  ```bash
+  php bin/pdocu.php user:add admin --role=admin --name="Administrator"   # asks for the password
+  php bin/pdocu.php user:add jdoe --role=editor --generate                # prints a one-time password
+  php bin/pdocu.php user:passwd admin
+  php bin/pdocu.php user:list | user:disable <u> | user:enable <u> | user:delete <u> | user:unlock
+  ```
+
+- **Roles:** the role is set on the account and applies to every site. Admin means global admin.
+  A site's own `<user>` entries can change it for that site. `roles.xml` entries and directory
+  groups do **not** apply to local accounts. A new local account can't use a name that
+  `roles.xml` already maps.
+- **Web-server sign-in wins:** if the web server authenticates the whole site (Windows auth),
+  that identity is used.
+- **Storage:** accounts are kept in `data/auth/users.json`, outside the web root and readable
+  only by the server account. Passwords are hashed with Argon2id, or bcrypt where Argon2 isn't
+  available, and re-hashed automatically when the algorithm changes.
+- **Security:**
+  - **Brute force:** after 5 failed attempts per account and IP the account is locked for 15 minutes.
+    The lock doubles on each repeat, up to 2 hours, and there's an IP-wide limit too.
+  - **No user enumeration:** the error message is the same whether or not the user exists, and so is the response time.
+  - **Sessions:** a new session id on every sign-in. Changing the password, or disabling or deleting
+    the account, ends all of that user's other sessions immediately.
+  - **Password policy:** at least 10 characters with 3 of 4 character classes, and it must not
+    contain the user name.
+  - **Audit:** every sign-in, failure, lockout and password change is written to the audit log.
+- **Configuration** is in `config.php` → `local_users` (enable/disable, password length, lockout).
+  With `enabled => false`, the sign-in link goes straight to `/login/`.
+
+## Roles and permissions
+
+| Role   | Can |
+|--------|-----|
+| public | read public content (anonymous visitors) |
+| reader | read content restricted to readers |
+| editor | create/edit pages and folders, upload images, restore revisions |
+| admin  | delete, set folder/page ACLs, role mapping, rebuild index, break locks |
+
+The role is resolved in this order:
+
+1. An explicit `<user>` entry.
+2. The highest role among matching AD groups. Nested groups count, and a group can be given as a full DN or just its CN.
+3. `default`.
+
+Folder settings (`_folder.xml`) and page settings (`<acl>`) can only **raise** the
+minimum read/edit role, and they apply to everything below that folder. Drafts are
+visible to editors only.
+
+## Content format
+
+`guides/install.md` + `guides/install.xml`:
+
+```xml
+<page>
+  <title>Install guide</title>
+  <tags><tag>setup</tag></tags>
+  <version major="1" minor="3" revision="12"/>
+  <status>published</status>            <!-- draft | published | archived -->
+  <created by="jdoe" at="2026-11-24T10:00:00Z"/>
+  <modified by="jdoe" at="2026-11-24T11:00:00Z"/>
+  <comment>last change summary</comment>
+  <acl><read>reader</read><edit>editor</edit></acl>   <!-- optional -->
+  <attachments>                                     <!-- optional -->
+    <file name="network-plan.pdf" size="48213" by="jdoe" at="2026-11-28T10:00:00Z">Network plan (v2).pdf</file>
+  </attachments>
+</page>
+```
+
+- `revision` increases on every save; major/minor are set by the editor.
+- `index.md` is the folder's introduction page.
+- Images live in the folder's `_media/` and are referenced relatively (`_media/x.png`).
+- Attachments are stored in the same `_media/` under a readable name (`network-plan.pdf`).
+  The descriptor lists them with the original file name, which is shown on the page.
+- Names are lowercase `a-z 0-9 - _`, which behaves the same on NTFS and Linux.
+
+You can also add or edit files directly on disk. Then use **Admin → Rebuild search index**.
+
+## Editor
+
+Toast UI Editor (bundled, no CDN):
+
+- Toggle between Markdown and WYSIWYG at the bottom right. The last mode is remembered.
+- Paste or drop an image and it is uploaded to `_media/`.
+- Formatted text pasted from a web page or Word is converted to Markdown.
+- Embedded `data:` images are uploaded when you save.
+- While you edit, the page is locked (15 min, renewed automatically). If someone saved
+  in the meantime, the save is refused with a conflict message and your text is kept.
+
+### Attachments
+
+Below the editor, **Attachments** takes files from the file picker or by drag and drop. Several
+files can be added at once.
+
+- **Saving:** files are uploaded right away and appear on the page, in a list below the text,
+  once you save. The list is part of the page's history, so restoring an older revision brings
+  its attachments back.
+- **Name and link:** the name shown on the page can be changed. The link button also inserts a
+  link to the file into the text.
+- **Removing:** removing an attachment takes it off the page. The file itself stays in
+  `_media/`, because older revisions may still list it.
+- **Opening:** PDFs open in the browser's viewer, with a separate download button. All other
+  types are always downloaded and never shown by the browser.
+- **Access:** an attachment can be opened by anyone who may read a page that lists it. On a page
+  with stricter read rights than its folder, other folder readers can't download it.
+- **Search and export:** attachment names are searchable. Exports add an "Attachments" list:
+  the ZIP export includes the files, while single-page HTML and PDF exports link to the site.
+
+**Allowed types:** PDF, Office and OpenOffice files, text, CSV, Markdown, JSON, XML, YAML, archives
+(zip, 7z, gz, tar), images, audio and video, Visio, Project, Outlook (msg/eml), draw.io, CAD
+(dwg/dxf/step). Scripts, programs and web pages (`.php`, `.exe`, `.js`, `.html`, `.svg` …) are
+always refused, whatever the configuration says. The same applies to files whose *content* is a
+program or HTML, whatever their name.
+
+```php
+// config/config.local.php
+'attachments' => [
+    'enabled' => true,                     // false: no new uploads (existing ones stay)
+    'max_bytes' => 50 * 1024 * 1024,
+    'types' => ['pdf', 'docx', 'xlsx', 'pptx', 'zip', 'dwg'],   // replaces the built-in list
+],
+```
+
+**Size limit:** an upload must pass four limits. The editor shows the smallest of pdocu's and
+PHP's.
+
+| Limit | Default | Where |
+|---|---|---|
+| pdocu | 20 MB | `attachments.max_bytes` |
+| PHP | 2 MB / 8 MB | `upload_max_filesize`, `post_max_size` in php.ini |
+| IIS | 20 MB here (30 MB IIS default) | `maxAllowedContentLength` in `public/web.config` |
+| nginx | 20 MB here (1 MB nginx default) | `client_max_body_size` |
+
+To allow larger files, raise all four.
+
+## Search
+
+- The search box searches the current site. On the search page you can switch between
+  **this site** and **all sites**. The start page `/start` always searches all sites.
+- Results only include pages the user may read. Each site is checked with that site's own
+  ACL and the user's role on that site.
+- If a site is opened through its own host name, search stays within that site.
+
+## Branding
+
+**Admin → Settings** (global admins only) sets:
+- the **theme** (see below);
+- the **application name** shown in the header, page titles and PDF exports;
+- an optional accent colour (otherwise the theme's own);
+- a tagline and a footer text;
+- **custom CSS**, loaded after the theme on every page. `<` and `@import` are removed, so it
+  can't close the `<style>` element or load remote stylesheets.
+
+Each site's own name is set under **Admin → Sites**. Settings are stored in `config/settings.json`.
+
+## Themes
+
+A theme sets the look and layout of every page. It is a folder in `themes/`:
+
+```
+themes/<id>/theme.json          name, description, author, version, scheme, preview colours
+themes/<id>/theme.css           loaded after the base styles (optional)
+themes/<id>/templates/*.twig    replaces any template of templates/ (optional)
+themes/<id>/assets/…            images and fonts for theme.css (optional)
+```
+
+Included themes:
+
+| Theme | Look |
+|---|---|
+| `default` (Modern) | the standard look |
+| `corporate` | coloured header bar, square corners, full-width footer (overrides one template block) |
+| `book` | serif type, narrow centred reading column, paper colours |
+| `compact` | small type, narrow navigation, full-width content |
+| `handbook` | navigation on the right, large centred search |
+| `midnight` | always dark |
+| `dusk` | between light and dark: slate greys with light text, always this mid tone |
+
+**Choosing a theme**
+
+- Admin → Settings sets the global theme.
+- Admin → Sites → edit can give one site its own theme, stored as `theme="…"` in `sites.xml`.
+- Signed-in users, both local accounts and Windows/directory users, can pick a personal theme
+  under **My account**. It applies to them on every site, and "Site default" goes back to the
+  administrators' choice. Choices are stored in `data/auth/preferences.json`, per identity,
+  so a local `jdoe` and `CORP\jdoe` are separate. To turn personal themes off, untick
+  "Let users choose their own theme" in Admin → Settings.
+- *Preview* on a theme card (or `?theme_preview=<id>` on any URL) shows a theme to you only,
+  while you browse. `?theme_preview=off` ends the preview.
+
+The order of precedence is: admin preview, then the user's own theme, then the site theme, then
+the global theme, then Modern.
+
+**Light / dark:** readers choose System, Light or Dark with the sun/moon button in the header.
+The choice is kept in a cookie. Signed-in users can also set it under **My account → Appearance**,
+and the header button saves into the account as well. That choice is stored in
+`data/auth/preferences.json` and follows the user to every site and device. A theme with `"scheme": "dark"` or `"light"` in `theme.json`
+is fixed, and the button is hidden.
+
+**Language:** the UI language is chosen in this order: the language menu in the header (`?lang=`),
+then the signed-in user's language from **My account → Language**, then the language picked
+earlier in this session, then the site's default language, then the browser's `Accept-Language`,
+then `default_lang` in the config. "Automatic" in the account removes the saved language. Once a
+user has saved a language, the header's language menu updates it too.
+
+**Writing a theme**
+
+1. Copy an included theme, e.g. `themes/compact` to `themes/acme`, and edit `theme.json`.
+   The folder name is the id: `a-z 0-9 _ -`.
+2. In `theme.css`, override the design tokens from `public/assets/css/app.css`, for example
+   `--accent`, `--bg`, `--bg-side`, `--fg`, `--border`, `--font`, `--radius` and `--header-h`.
+   Set dark-mode values under `:root[data-scheme="dark"] { … }`.
+3. Refer to files in `assets/` with relative URLs, e.g. `url(assets/logo.svg)` or
+   `url(assets/fonts/inter.woff2)`. Only css, png, jpg, gif, webp, svg, ico, woff and woff2 are
+   served. Remote fonts and stylesheets are blocked by the Content-Security-Policy, so bundle
+   them.
+4. To change the markup, put a template with the same name in `templates/`. The easiest way is
+   to extend the original and replace single blocks:
+
+   ```twig
+   {% extends '@base/layout.twig' %}
+   {% block footer %}{% endblock %}
+   {% block after_shell %}<footer class="my-footer">{{ footer_text }}</footer>{% endblock %}
+   ```
+
+   Blocks of `layout.twig`:
+   - `head_extra`, `body_class`
+   - `topbar`, `brand`, `search`, `userbar`
+   - `sidebar`
+   - `before_content`, `after_content`
+   - `footer`
+   - `after_shell` (full width, below everything)
+   - `body_end`
+
+   Any other template, such as `page.twig` or `start.twig`, can be overridden in the same way.
+
+Theme templates run with the same rights as pdocu itself, so only install themes you trust.
+Themes can't be uploaded through the UI. In production, Twig caches compiled templates in
+`data/cache/twig`; empty that folder after changing a theme's templates. A different themes
+folder can be set with `'themes_dir'` in `config.php`.
+
+## PDF layouts
+
+**Admin → PDF layouts** manages named layouts (`config/pdf-layouts.xml`, logos in `data/pdf/`).
+Each layout has:
+- paper size and orientation, and the four margins;
+- custom **header HTML**, **footer HTML** and **CSS**;
+- an optional logo, cover page, and table of contents for folder exports.
+
+The export menu lists all layouts. Each site can set a default layout in its site settings.
+**Preview** renders a sample document with the layout.
+
+Placeholders for header and footer:
+
+| Placeholder | Value |
+|---|---|
+| `{app}` `{site}` `{title}` `{path}` | application name, site name, document title, path |
+| `{version}` `{revision}` `{status}` `{author}` `{modified}` | taken from the page descriptor |
+| `{date}` `{datetime}` | export date |
+| `{page}` `{pages}` | current page number, total page count |
+| `{logo}` | the uploaded logo |
+
+Header and footer HTML are rendered into the page margins (`#pdf-header`, `#pdf-footer`),
+so make the top and bottom margins large enough. Placeholder values are HTML-escaped. Scripts,
+event handlers, frames and external URLs are removed, and so are `@import` and `url()` in the CSS.
+dompdf runs with JavaScript, PHP and remote loading disabled, inside a chroot.
+
+## Security
+
+Defaults that need no configuration:
+
+| Threat | Protection |
+|---|---|
+| XSS in content | Markdown is rendered and then sanitized (allow-list of tags and attributes, only http/https/mailto links, `rel="noopener noreferrer"`). All templates auto-escape. |
+| XSS / injection, defence in depth | Strict **Content-Security-Policy**: scripts from the site itself only, no inline scripts, no plugins, `frame-ancestors 'self'`, `base-uri` and `form-action` restricted. |
+| CSRF | Per-session token on every POST, plus an `Origin` / `Sec-Fetch-Site` same-origin check. Session cookie is `SameSite=Lax`. |
+| Session hijacking / fixation | HttpOnly cookie, Secure on HTTPS, strict mode, new id at sign-in and sign-out, idle and absolute timeout. |
+| Clickjacking, MIME sniffing | `X-Frame-Options: SAMEORIGIN`, `X-Content-Type-Options: nosniff`. Also `Referrer-Policy`, `Permissions-Policy`, COOP/CORP. HSTS is sent on HTTPS. |
+| Path traversal | Every path is validated: lowercase names only, no `..`, no Windows reserved names, `_media` paths are checked. |
+| Malicious uploads | MIME type sniffed from content, image decoded, pixel limit (decompression bombs), generated file names. SVG is off by default; if enabled, active content is rejected and the file is served sandboxed. |
+| XXE / entity expansion | XML containing a DOCTYPE is rejected; no network access while parsing. |
+| SQL injection | Not applicable: pdocu uses no database, so there are no queries to inject into. |
+| Host header injection | Optional `security.trusted_hosts` allow-list. |
+| Information leakage | No error details unless `debug`; `X-Powered-By` is removed; HTML pages are `Cache-Control: no-store`. |
+| Spoofed identity | Proxy user headers are accepted only from `trusted_proxies`. `dev_user` only works with PHP's built-in development server. |
+| Password attacks (local accounts) | Argon2id/bcrypt hashes, lockout after repeated failures, no user enumeration, password policy, sessions end when the password changes. |
+| Traceability | The audit log `data/audit.log` records saves, deletes, restores, uploads, and role, site, layout and settings changes. The site admin page shows recent activity. |
+
+For production:
+- Use HTTPS.
+- Set `security.trusted_hosts`.
+- Keep `debug` off.
+- Make sure only `public/` is the web root.
+
+## Importing from Typemill
+
+`bin/pdocu.php import:typemill` copies a Typemill site (v1 or v2) into a pdocu site. Point it
+at the Typemill folder that contains `content/`, `media/` and `settings/`:
+
+```
+php bin/pdocu.php import:typemill /var/www/typemill --site=handbook --dry-run
+php bin/pdocu.php import:typemill /var/www/typemill --site=handbook --host=handbook.docs.example.com \
+    --base-url=https://old-docs.example.com --users
+```
+
+| Option | Meaning |
+|---|---|
+| `--site=<id>` | target site; created if it does not exist (title and language from Typemill's settings) |
+| `--title`, `--host` | title / host name for a newly created site |
+| `--into=<folder>` | import below a folder of the site instead of its root |
+| `--base-url=<url>` | the old public URL (comma-separated list allowed); absolute links to it become internal links |
+| `--author=<name>` | author for pages without `author` meta |
+| `--overwrite` | replace existing pages (default: existing pages are kept and reported) |
+| `--users` | import Typemill accounts as local users |
+| `--no-attachments` | don't import linked files as attachments (their links point to the old site) |
+| `--dry-run` | report only, write nothing |
+
+What is converted:
+
+- **Structure:** folders and pages keep Typemill's order (`01-`, `02-` prefixes) and get clean
+  names (`01-Getting Started` becomes `getting-started`). A folder's `index.md` becomes its
+  landing page.
+- **Metadata:** `navtitle`/`title` becomes the page title (or the first `# heading`, which is
+  removed because pdocu shows the title itself). `author`, `created`/`time` and `tags` are
+  kept. Version 1.0, revision 1.
+- **Drafts:** pages that only exist as `.txt` are imported with status *draft*. Unpublished
+  changes of published pages are not imported; the report lists them.
+- **Images:** images under `media/live|original/…` are copied into the page folder's `_media/`
+  and checked like uploads.
+- **Files:** files a page links to (`media/files/manual.pdf`, Typemill's download links) become
+  [attachments](#attachments) of that page. The link in the text points to the copy. A file
+  linked from several pages in a folder is stored once and listed on each of them. The same
+  rules as for uploads apply: allowed types, content check and `attachments.max_bytes`. Files
+  that are refused (e.g. `.exe`, `.ps1`) are reported, and with `--base-url` their links keep
+  pointing to the old site. Files that no page links to are not imported.
+- **Links:** `/folder/page` and `<base-url>/folder/page` links are rewritten to the new paths.
+  Links that can't be resolved are reported.
+- **Typemill syntax:**
+  - notices (`! text`) become blockquotes;
+  - `{.class}`/`{#id}` attributes and `[TOC]` are removed;
+  - shortcodes `[:name …:]` are removed and reported;
+  - code blocks are left untouched.
+- **Users** (`--users`): `settings/users/*.yaml` become local accounts. administrator becomes
+  admin; manager, editor, author and contributor become editor; everyone else becomes reader.
+  Typemill stores normal PHP password hashes, so existing passwords keep working. Existing
+  pdocu accounts are never changed.
+
+The search index of the site is rebuilt at the end. Running the import again skips pages that
+already exist, unless you pass `--overwrite`.
+
+## Updating
+
+An update replaces the **program files** and keeps the **installation's own files**.
+
+| Replace (program) | Keep (this installation) |
+|---|---|
+| `bin/` `src/` `templates/` `lang/` `public/` `docs/` | `data/` (all content, history, users, preferences, audit log) |
+| `themes/` (the bundled themes) | `config/config.local.php` |
+| `config/config.php` (defaults only) | `config/sites.xml`, `roles.xml`, `settings.json`, `pdf-layouts.xml` |
+| `composer.json`, `composer.lock`, `vendor/` | your own themes in `themes/<id>/`, and `public/web.config` if you changed it |
+
+Put every change of your own in `config.local.php`, never in `config.php`, so updates don't
+overwrite it. Give your own themes ids that aren't used by the bundled ones. The file formats
+stay compatible, so there is no migration step.
+
+**1. Back up** `data/` and `config/` (see [Backup](#backup)).
+
+**2. Copy the new program files.** Choose one of these:
+
+- **Git** (recommended): on the server, `git clone` once, then `git pull` for each update.
+  The repository contains the program only. Its `.gitignore` leaves out everything the
+  installation keeps (all of `data/`, `config.local.php`, `sites.xml`, `roles.xml`,
+  `settings.json`, `pdf-layouts.xml`, `vendor/`), so a pull never touches content or what
+  the admins changed. Line endings are LF on Windows and Linux (`.gitattributes`).
+- **Linux, from your machine:**
+  ```bash
+  rsync -av --exclude=/data/ --exclude=/config/config.local.php --exclude=/config/sites.xml \
+        --exclude=/config/roles.xml --exclude=/config/settings.json --exclude=/config/pdf-layouts.xml \
+        --exclude=/.idea/ --exclude=/tests/ --exclude=/vendor/ ./ user@server:/srv/pdocu/
+  ```
+  Without `--delete`, files you added on the server (your own themes) are never removed.
+- **Windows / IIS:** copy the new files into a folder (`C:\pdocu-new`), then:
+  ```bat
+  robocopy C:\pdocu-new D:\sites\pdocu /E /XD data .idea tests vendor ^
+           /XF config.local.php sites.xml roles.xml settings.json pdf-layouts.xml
+  ```
+  `/E` copies subfolders and never deletes. Avoid `/MIR`, because it would delete `data/`.
+- **PhpStorm:** Tools → Deployment → Configuration (SFTP/FTP/a mapped share). Under
+  *Excluded Paths*, add `data`, `vendor`, `tests`, `.idea` and the config files from the table.
+  Then use *Upload to …* on the project folder.
+
+**3. On the server, in the installation folder:**
+
+```bash
+composer install --no-dev --optimize-autoloader   # only needed when composer.lock changed
+php bin/pdocu.php cache:clear
+php bin/pdocu.php check
+```
+
+If the server can't reach Packagist, run the same `composer install --no-dev` locally and copy
+`vendor/` along.
+
+**4. Reload PHP** if OPcache is set to `opcache.validate_timestamps=0`. On IIS, recycle the
+application pool; with nginx/Apache + PHP-FPM, run `systemctl reload php8.3-fpm`. With the
+default OPcache settings, changes are picked up within seconds anyway.
+
+Compiled templates are checked against the template files on every request, so a forgotten
+`cache:clear` doesn't leave old pages behind. Still, clearing the cache after an update is good
+practice.
+
+## Backup
+
+Copy `data/` and `config/`. Everything is plain files.
+
+## Development
+
+```bash
+composer install
+php -S localhost:8080 -t public public/router.php
+vendor/bin/phpunit
+```
+
+`config/config.local.php` can set `'auth' => ['dev_user' => 'DEV\\admin']` to simulate a
+signed-in user. For safety this only works with PHP's built-in development server and is
+ignored under IIS, Apache and nginx.

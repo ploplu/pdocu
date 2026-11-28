@@ -1,0 +1,94 @@
+{% extends 'layout.twig' %}
+{% set folder_title = is_root ? root_title : (meta.title ?: path) %}
+{% block title %}{{ folder_title }}{% endblock %}
+{% block content %}
+    <div class="page-header">
+        <div>
+            <h1>{{ index and index.descriptor.title ? index.descriptor.title : folder_title }}</h1>
+            {% if d %}{% include '_meta.twig' %}{% endif %}
+        </div>
+        <div class="actions">
+            {% if can_edit %}
+                <a class="btn primary" href="{{ url('edit/' ~ path) }}">{{ icon('edit') }} {{ index ? t('edit') : t('add_intro') }}</a>
+            {% endif %}
+            {% if index %}<a class="btn" href="{{ url('history/' ~ path) }}">{{ icon('clock') }} {{ t('history') }}</a>{% endif %}
+            {% include '_export_menu.twig' with {'is_folder': true} %}
+            {% if can_delete %}
+                <form method="post" action="{{ url('delete/' ~ path) }}" class="inline" data-confirm="{{ t('confirm_delete') }}">
+                    <input type="hidden" name="_csrf" value="{{ csrf }}">
+                    <button class="btn danger" type="submit" title="{{ t('delete_folder') }}">{{ icon('trash') }}</button>
+                </form>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if html %}
+        <article class="markdown-body">{{ html|raw }}{% include '_attachments.twig' %}</article>
+    {% elseif can_edit %}
+        <p class="muted">{{ t('no_intro_yet') }}</p>
+    {% endif %}
+
+    <section style="margin-top:32px">
+        <h2>{{ t('contents') }}</h2>
+        {% if children|length == 0 %}
+            <div class="empty">{{ t('folder_empty') }}</div>
+        {% else %}
+            <ul class="child-grid">
+                {% for c in children %}
+                    <li><a href="{{ page_url(c.path) }}">{{ icon(c.type == 'folder' ? 'folder' : 'file') }} {{ c.title }}
+                        {% if c.status != 'published' %}<span class="badge badge-{{ c.status }}">{{ t('status_' ~ c.status) }}</span>{% endif %}</a></li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+    </section>
+
+    {% if can_edit %}
+        <div class="card" style="margin-top:32px">
+            <div class="card-head"><h3>{{ icon('plus') }} {{ t('create_new') }}</h3></div>
+            <div class="card-body">
+                <form method="post" action="{{ url('new') }}" class="row-form">
+                    <input type="hidden" name="_csrf" value="{{ csrf }}">
+                    <input type="hidden" name="parent" value="{{ path }}">
+                    <select name="type" aria-label="{{ t('type') }}">
+                        <option value="page">{{ t('page') }}</option>
+                        <option value="folder">{{ t('folder') }}</option>
+                    </select>
+                    <input type="text" name="title" required maxlength="200" placeholder="{{ t('title') }}">
+                    <input type="text" name="slug" maxlength="100" placeholder="{{ t('slug_optional') }}" pattern="[a-z0-9][a-z0-9_\-]*">
+                    <button class="btn primary" type="submit">{{ icon('plus') }} {{ t('create') }}</button>
+                </form>
+            </div>
+        </div>
+
+        {% if not is_root or is_admin %}
+        <details class="card">
+            <summary>{{ icon('settings') }} {{ t('folder_settings') }}</summary>
+            <div class="card-body">
+                <form method="post" action="{{ url('folder/' ~ path) }}">
+                    <input type="hidden" name="_csrf" value="{{ csrf }}">
+                    <div class="form-grid">
+                        <label>{{ t('title') }} <input type="text" name="title" value="{{ meta.title }}" maxlength="200"></label>
+                        <label>{{ t('sort_order') }} <input type="number" name="order" value="{{ meta.order }}"></label>
+                        {% if is_admin %}
+                            <label>{{ t('min_read_role') }}
+                                <select name="acl_read">
+                                    <option value="">{{ t('inherit') }}</option>
+                                    {% for r in roles %}<option value="{{ r }}" {{ meta.aclRead == r ? 'selected' }}>{{ t('role_' ~ r) }}</option>{% endfor %}
+                                </select>
+                            </label>
+                            <label>{{ t('min_edit_role') }}
+                                <select name="acl_edit">
+                                    <option value="">{{ t('inherit') }}</option>
+                                    {% for r in roles %}<option value="{{ r }}" {{ meta.aclEdit == r ? 'selected' }}>{{ t('role_' ~ r) }}</option>{% endfor %}
+                                </select>
+                            </label>
+                            <p class="hint wide">{{ icon('shield') }} {{ t('effective_acl', {'read': t('role_' ~ min_read), 'edit': t('role_' ~ min_edit)}) }}</p>
+                        {% endif %}
+                    </div>
+                    <div class="form-actions"><button class="btn" type="submit">{{ icon('save') }} {{ t('save') }}</button></div>
+                </form>
+            </div>
+        </details>
+        {% endif %}
+    {% endif %}
+{% endblock %}

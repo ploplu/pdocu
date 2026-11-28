@@ -1,0 +1,18 @@
+{# Attachments of a page (page view and folder index). Expects: attachments #}
+{% if attachments is defined and attachments|length %}
+    <section class="attachments" aria-labelledby="attachments-title">
+        <h2 id="attachments-title">{{ icon('paperclip') }} {{ t('attachments') }} <span class="count">{{ attachments|length }}</span></h2>
+        <ul class="attachment-list">
+            {% for a in attachments %}
+                <li>
+                    <span class="att-type att-{{ a.ext }}" aria-hidden="true">{{ a.ext|upper|slice(0, 4) }}</span>
+                    <span class="att-main">
+                        <a href="{{ a.url }}"{% if a.ext != 'pdf' %} download{% endif %}>{{ a.name }}</a>
+                        <span class="att-meta">{{ a.size|filesize }}{% if a.by %} · {{ a.by }}{% endif %}{% if a.at %} · {{ a.at|iso_date }}{% endif %}</span>
+                    </span>
+                    <a class="btn small ghost" href="{{ a.url }}?download=1" download title="{{ t('download') }}" aria-label="{{ t('download') }}: {{ a.name }}">{{ icon('download') }}</a>
+                </li>
+            {% endfor %}
+        </ul>
+    </section>
+{% endif %}

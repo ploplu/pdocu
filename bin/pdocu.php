@@ -1,0 +1,286 @@
+<?php
+declare(strict_types=1);
+
+/*
+ * pdocu command line tool — manage local accounts (e.g. to create the first admin) and import content.
+ *
+ *   php bin/pdocu.php user:list
+ *   php bin/pdocu.php user:add <username> [--role=admin|editor|reader] [--name="Display Name"] [--generate]
+ *   php bin/pdocu.php user:passwd <username> [--generate]
+ *   php bin/pdocu.php user:disable <username> | user:enable <username>
+ *   php bin/pdocu.php user:delete <username>
+ *   php bin/pdocu.php user:unlock            (clears all sign-in lockouts)
+ *   php bin/pdocu.php cache:clear            (after an update)
+ *   php bin/pdocu.php check                  (PHP, extensions, write access)
+ *   php bin/pdocu.php import:typemill <typemill-dir> --site=<id> [--title=…] [--host=…] [--into=folder]
+ *                     [--base-url=https://old.example.com] [--overwrite] [--users] [--no-attachments] [--dry-run]
+ */
+
+if (PHP_SAPI !== 'cli') {
+    http_response_code(404);
+    exit;
+}
+
+$root = str_replace('\\', '/', dirname(__DIR__));   // forward slashes on Windows too
+require $root . '/vendor/autoload.php';
+
+use Pdocu\Auth\LocalUser;
+use Pdocu\Auth\LocalUserStore;
+use Pdocu\Auth\Role;
+
+$config = Pdocu\App::loadConfig($root);
+$data = rtrim((string)$config['data_dir'], '/\\');
+$store = new LocalUserStore($data . '/auth/users.json', (array)($config['local_users'] ?? []));
+
+$args = array_slice($argv, 1);
+$cmd = array_shift($args) ?? 'help';
+$opts = [];
+$pos = [];
+foreach ($args as $a) {
+    if (preg_match('/^--([a-z-]+)(?:=(.*))?$/', $a, $m)) {
+        $opts[$m[1]] = $m[2] ?? true;
+    } else {
+        $pos[] = $a;
+    }
+}
+
+function fail(string $msg): never
+{
+    fwrite(STDERR, "error: $msg\n");
+    exit(1);
+}
+
+function askPassword(LocalUserStore $store, string $user): string
+{
+    for ($try = 0; $try < 3; $try++) {
+        fwrite(STDOUT, 'Password: ');
+        $hide = DIRECTORY_SEPARATOR === '/' && @shell_exec('stty -echo 2>/dev/null') !== null;
+        $pw = rtrim((string)fgets(STDIN), "\r\n");
+        if ($hide) {
+            @shell_exec('stty echo 2>/dev/null');
+            fwrite(STDOUT, "\n");
+        }
+        fwrite(STDOUT, 'Repeat:   ');
+        $hide && @shell_exec('stty -echo 2>/dev/null');
+        $pw2 = rtrim((string)fgets(STDIN), "\r\n");
+        if ($hide) {
+            @shell_exec('stty echo 2>/dev/null');
+            fwrite(STDOUT, "\n");
+        }
+        if ($pw !== $pw2) {
+            fwrite(STDERR, "Passwords do not match.\n");
+            continue;
+        }
+        $errors = $store->checkPolicy($pw, $user);
+        if ($errors === []) {
+            return $pw;
+        }
+        fwrite(STDERR, 'Password rejected: ' . implode(', ', $errors) . "\n");
+    }
+    fail('no valid password given');
+}
+
+function requireUser(LocalUserStore $store, ?string $name): LocalUser
+{
+    $u = $name !== null ? $store->get($name) : null;
+    if ($u === null) {
+        fail('unknown user');
+    }
+    return $u;
+}
+
+switch ($cmd) {
+    case 'user:list':
+        foreach ($store->all() as $u) {
+            printf("%-24s %-8s %-9s %s\n", $u->username, $u->role, $u->active ? 'active' : 'disabled', $u->label());
+        }
+        break;
+
+    case 'user:add':
+        $name = LocalUserStore::normalizeName($pos[0] ?? '');
+        if (!LocalUserStore::validName($name)) {
+            fail('invalid user name (2-64 chars: a-z 0-9 . _ -)');
+        }
+        if ($store->get($name) !== null) {
+            fail('user exists');
+        }
+        $u = new LocalUser($name);
+        $role = (string)($opts['role'] ?? Role::READER);
+        if (!Role::isValid($role) || $role === Role::PUBLIC) {
+            fail('invalid role');
+        }
+        $u->role = $role;
+        $u->displayName = is_string($opts['name'] ?? null) ? $opts['name'] : '';
+        $u->created = gmdate('Y-m-d\TH:i:s\Z');
+        if (!empty($opts['generate'])) {
+            $pw = LocalUserStore::generatePassword();
+            $u->mustChange = true;
+            echo "Generated password: $pw\n";
+        } else {
+            $pw = askPassword($store, $name);
+        }
+        $store->setPassword($u, $pw);
+        $store->save($u);
+        echo "User '$name' created with role $role.\n";
+        break;
+
+    case 'user:passwd':
+        $u = requireUser($store, $pos[0] ?? null);
+        if (!empty($opts['generate'])) {
+            $pw = LocalUserStore::generatePassword();
+            $u->mustChange = true;
+            echo "Generated password: $pw\n";
+        } else {
+            $pw = askPassword($store, $u->username);
+            $u->mustChange = false;
+        }
+        $store->setPassword($u, $pw);
+        $store->save($u);
+        echo "Password changed; existing sessions of '{$u->username}' are signed out.\n";
+        break;
+
+    case 'user:disable':
+    case 'user:enable':
+        $u = requireUser($store, $pos[0] ?? null);
+        $u->active = $cmd === 'user:enable';
+        $store->save($u);
+        echo "User '{$u->username}' " . ($u->active ? 'enabled' : 'disabled') . ".\n";
+        break;
+
+    case 'user:delete':
+        $u = requireUser($store, $pos[0] ?? null);
+        $store->delete($u->username);
+        (new Pdocu\Auth\UserPreferences($data . '/auth/preferences.json'))->forgetLocal($u->username);
+        echo "User '{$u->username}' deleted.\n";
+        break;
+
+    case 'user:unlock':
+        @unlink($data . '/auth/throttle.json');
+        echo "All sign-in lockouts cleared.\n";
+        break;
+
+    case 'import:typemill':
+        $src = Pdocu\Util\Paths::norm($pos[0] ?? '');
+        if ($src === '' || !is_dir($src . '/content')) {
+            fail('give the Typemill folder (the one containing content/, media/, settings/)');
+        }
+        $siteId = strtolower((string)($opts['site'] ?? ''));
+        if (!preg_match('/^[a-z0-9][a-z0-9_-]{0,49}$/', $siteId)) {
+            fail('--site=<id> is required (a-z 0-9 _ -)');
+        }
+        $dry = !empty($opts['dry-run']);
+        $tmSettings = Pdocu\Import\TypemillImporter::settings($src);
+        $registry = new Pdocu\Site\SiteRegistry((string)($config['sites_file'] ?? $root . '/config/sites.xml'));
+        $site = $registry->get($siteId);
+        if ($site === null) {
+            $site = new Pdocu\Site\Site($siteId);
+            $site->title = is_string($opts['title'] ?? null) ? $opts['title'] : (string)($tmSettings['title'] ?? $siteId);
+            $lang = substr(strtolower((string)($tmSettings['language'] ?? $tmSettings['langattr'] ?? '')), 0, 2);
+            $site->lang = in_array($lang, (array)($config['languages'] ?? []), true) ? $lang : '';
+            if (is_string($opts['host'] ?? null) && $opts['host'] !== '') {
+                $site->hosts = [strtolower($opts['host'])];
+            }
+            $registry->put($site);
+            $dry || $registry->save();
+            echo ($dry ? "[dry run] site '$siteId' would be created" : "Site '$siteId' created") . ($site->hosts ? ' for host ' . $site->hosts[0] : '') . ".\n";
+        } else {
+            echo "Importing into existing site '$siteId'.\n";
+        }
+
+        $services = new Pdocu\Site\SiteServices($data, $config);
+        // opening the site's storage creates its folder: a dry run removes it again if it was new
+        $siteDir = $site->dataDir($data);
+        $siteDirExisted = is_dir($siteDir);
+        $repo = $services->repo($site);
+        $baseUrls = [];
+        if (is_string($opts['base-url'] ?? null)) {
+            $baseUrls = array_map('trim', explode(',', $opts['base-url']));
+        }
+        $importer = new Pdocu\Import\TypemillImporter($src, $repo, [
+            'overwrite' => !empty($opts['overwrite']),
+            'dry_run' => $dry,
+            'base_urls' => $baseUrls,
+            'target' => is_string($opts['into'] ?? null) ? $opts['into'] : '',
+            'author' => is_string($opts['author'] ?? null) ? $opts['author'] : (string)($tmSettings['author'] ?? 'typemill-import'),
+            'allow_svg' => (bool)($config['allow_svg'] ?? false),
+            'max_bytes' => (int)($config['upload_max_bytes'] ?? 10 * 1024 * 1024),
+            // linked files become page attachments, with the installation's attachment rules
+            'attachments' => !empty($config['attachments']['enabled'] ?? true) && empty($opts['no-attachments']),
+            'attachment_max_bytes' => (int)($config['attachments']['max_bytes'] ?? 20 * 1024 * 1024),
+            'attachment_types' => isset($config['attachments']['types']) ? (array)$config['attachments']['types'] : null,
+        ]);
+        $r = $importer->run();
+        if (!$dry) {
+            $services->index($site)->rebuild($repo);
+        } elseif (!$siteDirExisted && is_dir($siteDir)) {
+            Pdocu\Util\AtomicFile::removeTree($siteDir);
+        }
+        printf("%s%d pages (%d drafts), %d folders, %d images, %d attachments.\n", $dry ? '[dry run] would import ' : 'Imported ',
+            $r->pages, $r->drafts, $r->folders, $r->media, $r->attachments);
+        if ($r->skipped) {
+            printf("%d existing pages kept (use --overwrite to replace): %s\n", count($r->skipped), implode(', ', array_slice($r->skipped, 0, 20)));
+        }
+        if ($r->unsupportedFiles) {
+            echo "{$r->unsupportedFiles} linked files were not imported (type, content or size not allowed; see warnings). Their links keep pointing at the old site.\n";
+        }
+        foreach ($r->warnings as $w) {
+            echo "  warning: $w\n";
+        }
+        if (!empty($opts['users'])) {
+            $u = Pdocu\Import\TypemillImporter::importUsers($src, $store, $dry);
+            printf("Users: %d imported%s%s\n", count($u['created']), $u['created'] ? ' (' . implode(', ', $u['created']) . ')' : '',
+                $u['skipped'] ? '; skipped (exists/invalid): ' . implode(', ', $u['skipped']) : '');
+        }
+        break;
+
+    case 'cache:clear':
+        // compiled templates and PDF font metrics; both are rebuilt on demand
+        foreach (['twig', 'dompdf'] as $c) {
+            Pdocu\Util\AtomicFile::removeTree($data . '/cache/' . $c);
+        }
+        echo "Cache cleared: $data/cache\n";
+        break;
+
+    case 'check':
+        // after installing or updating: PHP, extensions and write access
+        $ok = true;
+        $line = static function (bool $good, string $what, string $hint = '') use (&$ok): void {
+            $ok = $ok && $good;
+            printf("  [%s] %s%s\n", $good ? ' ok ' : 'FAIL', $what, !$good && $hint !== '' ? "  → $hint" : '');
+        };
+        echo "PHP\n";
+        $line(PHP_VERSION_ID >= 80200, 'PHP ' . PHP_VERSION, 'PHP 8.2 or newer is required');
+        foreach (['dom', 'fileinfo', 'mbstring', 'simplexml', 'zip'] as $ext) {
+            $line(extension_loaded($ext), "ext-$ext", 'enable it in php.ini');
+        }
+        foreach (['ldap' => 'Active Directory groups', 'gd' => 'images in PDF export'] as $ext => $for) {
+            printf("  [%s] ext-%s (optional: %s)\n", extension_loaded($ext) ? ' ok ' : ' -- ', $ext, $for);
+        }
+        echo "Write access (as this user: " . (function_exists('posix_getpwuid') ? (posix_getpwuid(posix_geteuid())['name'] ?? '?') : get_current_user()) . ")\n";
+        $writable = [$data, (string)($config['sites_file'] ?? $root . '/config/sites.xml'), (string)$config['roles_file'],
+            (string)($config['settings_file'] ?? $root . '/config/settings.json'),
+            (string)($config['pdf_layouts_file'] ?? $root . '/config/pdf-layouts.xml')];
+        foreach ($writable as $p) {
+            $line(is_writable(file_exists($p) ? $p : dirname($p)), $p, 'the web server account needs write access');
+        }
+        echo "  (the web server may run as another account than this shell: IIS AppPool\\<pool>, www-data …)\n";
+        echo $ok ? "All checks passed.\n" : "Some checks failed.\n";
+        exit($ok ? 0 : 1);
+
+    default:
+        echo <<<TXT
+pdocu command line tool
+
+  user:list
+  user:add <username> [--role=admin|editor|reader] [--name="Display Name"] [--generate]
+  user:passwd <username> [--generate]
+  user:enable <username> | user:disable <username>
+  user:delete <username>
+  user:unlock
+  cache:clear          (after an update: compiled templates, PDF font cache)
+  check                (PHP version, extensions, write access)
+  import:typemill <typemill-dir> --site=<id> [--title="…"] [--host=docs.example.com] [--into=folder]
+                  [--base-url=https://old-site.example.com] [--author=name] [--overwrite] [--users] [--no-attachments] [--dry-run]
+
+TXT;
+}

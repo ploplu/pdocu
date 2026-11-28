@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Role mapping.
+    default   = role of authenticated users without a mapping
+    anonymous = role of visitors without a detected username
+  <user>  entries always win. <group> entries match a full AD group DN
+  or only its CN (e.g. name="Docs-Editors"); the highest matching role applies.
+  Roles: public < reader < editor < admin
+-->
+<roles default="reader" anonymous="public">
+  <!-- <user name="jdoe" role="admin"/> -->
+  <!-- <group name="CN=Docs-Editors,OU=Groups,DC=corp,DC=example" role="editor"/> -->
+  <!-- <group name="Docs-Admins" role="admin"/> -->
+</roles>

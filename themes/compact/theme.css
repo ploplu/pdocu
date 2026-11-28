@@ -1,0 +1,32 @@
+/* Compact — more content per screen */
+:root {
+    --accent: #0d9488;
+    --header-h: 46px;
+    --radius: 5px;
+    --radius-sm: 4px;
+}
+:root[data-scheme="dark"] { --accent: #2dd4bf; --accent-fg: #062a27; }
+
+body { font-size: 13.5px; line-height: 1.5; }
+.topbar { padding: 0 12px; gap: 10px; }
+.brand-mark { width: 24px; height: 24px; border-radius: 6px; }
+.brand-mark .icon { width: 14px; height: 14px; }
+.btn { height: 28px; padding: 0 9px; font-size: .82rem; }
+.btn.small { height: 24px; }
+.userbar > a, .userbar > .menu > summary { height: 30px; }
+input[type=text], input[type=password], input[type=email], input[type=search], input[type=number], select, textarea { padding: 4px 8px; }
+
+.sidebar { width: 236px; padding: 10px 6px 30px; font-size: .86rem; }
+.tree a, .tree summary { padding: 3px 8px; }
+.tree ul { padding-left: 10px; margin-left: 7px; }
+
+.content { padding: 16px 22px 40px; }
+.content-inner { max-width: none; }
+h1 { font-size: 1.4rem; margin-bottom: .4em; }
+h2 { font-size: 1.12rem; }
+.page-header { margin-bottom: 12px; padding-bottom: 10px; }
+.markdown-body { font-size: .95rem; line-height: 1.6; }
+.markdown-body h2 { margin-top: 1.3em; }
+.card-head { padding: 9px 12px; }
+.card-body { padding: 10px 12px; }
+.page-footer { margin-top: 30px; }

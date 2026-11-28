@@ -1,0 +1,13 @@
+# Same line endings on Windows and Linux checkouts (IIS and PHP accept LF everywhere).
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.pdf binary
+*.zip binary

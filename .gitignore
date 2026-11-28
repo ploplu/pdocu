@@ -1,0 +1,21 @@
+# pdocu: program only. Everything an installation creates or changes stays out of the
+# repository, so "git pull" on a server never touches content or admin settings
+# (see docs/INSTALL.md → Updating).
+
+# dependencies and tool caches
+/vendor/
+/.phpunit.cache/
+/.idea/
+
+# installation-specific configuration (examples: config/*.example.xml)
+/config/config.local.php
+/config/roles.dev.xml
+/config/roles.xml
+/config/sites.xml
+/config/settings.json
+/config/pdf-layouts.xml
+
+# all data: content, media, attachments, history, users, sessions, caches, audit log
+/data/*
+# … except the deny rule that protects data/ on IIS
+!/data/web.config

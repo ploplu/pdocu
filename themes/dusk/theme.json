@@ -1,0 +1,8 @@
+{
+    "name": "Dusk",
+    "description": "Between light and dark: soft slate greys with light text and a sky-blue accent. Easy on the eyes all day; the light/dark switch is hidden.",
+    "author": "pdocu",
+    "version": "1.0",
+    "scheme": "dark",
+    "preview": ["#3b4049", "#343941", "#7cc4ff", "#eceff3"]
+}

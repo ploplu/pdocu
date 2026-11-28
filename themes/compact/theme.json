@@ -1,0 +1,8 @@
+{
+    "name": "Compact",
+    "description": "Dense layout: smaller type, narrow navigation and full-width content. Shows more on one screen.",
+    "author": "pdocu",
+    "version": "1.0",
+    "scheme": "auto",
+    "preview": ["#ffffff", "#f6f7f9", "#0d9488", "#1f2937"]
+}

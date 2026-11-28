@@ -1,0 +1,54 @@
+{% extends 'layout.twig' %}
+{% block title %}{{ is_new ? t('new_user') : a.username }}{% endblock %}
+{% block content %}
+    <h1>{{ is_new ? t('new_user') : a.label() }}</h1>
+    {% include 'admin/_nav.twig' with {'active': 'users'} %}
+    {% for e in errors %}<div class="flash flash-error">{{ icon('alert') }}<div>{{ t(e, {'min': min_length}) }}</div></div>{% endfor %}
+
+    <form method="post" action="{{ root_url('admin/users/save') }}" autocomplete="off" style="max-width:820px">
+        <input type="hidden" name="_csrf" value="{{ csrf }}">
+        <input type="hidden" name="is_new" value="{{ is_new ? '1' : '0' }}">
+
+        <div class="card">
+            <div class="card-head"><h3>{{ icon('user') }} {{ t('profile') }}</h3></div>
+            <div class="card-body form-grid">
+                <label>{{ t('username') }}
+                    {% if is_new %}
+                        <input type="text" name="username" value="{{ a.username }}" required pattern="[a-z0-9][a-z0-9._\-]{1,63}" maxlength="64" autocapitalize="none" spellcheck="false">
+                        <span class="hint">{{ t('username_hint') }}</span>
+                    {% else %}
+                        <input type="text" value="{{ a.username }}" disabled><input type="hidden" name="username" value="{{ a.username }}">
+                    {% endif %}
+                </label>
+                <label>{{ t('display_name') }} <input type="text" name="display_name" value="{{ a.displayName }}" maxlength="120"></label>
+                <label>{{ t('email') }} <input type="text" name="email" value="{{ a.email }}" maxlength="200" inputmode="email"></label>
+                <label>{{ t('role') }}
+                    <select name="role" {{ is_self ? 'disabled' }}>
+                        {% for r in roles %}{% if r != 'public' %}<option value="{{ r }}" {{ a.role == r ? 'selected' }}>{{ t('role_' ~ r) }}</option>{% endif %}{% endfor %}
+                    </select>
+                    <span class="hint">{{ t('local_role_hint') }}</span>
+                </label>
+                <label class="check"><input type="checkbox" name="active" value="1" {{ a.active ? 'checked' }} {{ is_self ? 'disabled' }}> {{ t('account_active') }}</label>
+                <label class="check"><input type="checkbox" name="must_change" value="1" {{ a.mustChange ? 'checked' }}> {{ t('must_change') }}</label>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-head"><h3>{{ icon('lock') }} {{ t('password') }}</h3></div>
+            <div class="card-body">
+                <div class="form-grid" style="grid-template-columns:1fr">
+                    {% if not is_new %}<label class="check"><input type="radio" name="password_mode" value="keep" checked> {{ t('pw_keep') }}</label>{% endif %}
+                    <label class="check"><input type="radio" name="password_mode" value="generate" {{ is_new ? 'checked' }}> {{ t('pw_generate') }}</label>
+                    <label class="check"><input type="radio" name="password_mode" value="set"> {{ t('pw_set') }}</label>
+                    <label>{{ t('new_password') }} <input type="password" name="password" maxlength="1024" autocomplete="new-password">
+                        <span class="hint">{{ t('pw_rules', {'min': min_length}) }}</span></label>
+                </div>
+            </div>
+        </div>
+
+        <div class="save-bar">
+            <button class="btn primary" type="submit">{{ icon('save') }} {{ t('save') }}</button>
+            <a class="btn" href="{{ root_url('admin/users') }}">{{ t('cancel') }}</a>
+        </div>
+    </form>
+{% endblock %}

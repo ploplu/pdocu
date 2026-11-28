@@ -1,0 +1,20 @@
+{% extends 'layout.twig' %}
+{% block title %}{{ app_name }}{% endblock %}
+{% block content %}
+    {# Deliberately no list of sites: a site is reached through its own address. #}
+    <div class="hero">
+        <h1>{{ app_name }}</h1>
+        <p>{{ tagline ?: t('portal_intro') }}</p>
+    </div>
+    <form action="{{ root_url('search') }}" method="get" class="search-big" role="search" style="max-width:640px;margin-top:20px">
+        <input type="hidden" name="scope" value="all">
+        <input type="search" name="q" maxlength="200" placeholder="{{ t('search_all_placeholder') }}">
+        <button class="btn primary" type="submit">{{ icon('search') }} {{ t('search') }}</button>
+    </form>
+    <p class="btn-group" style="margin-top:24px">
+        {% if not user.authenticated and login_enabled %}
+            <a class="btn primary" href="{{ root_url(signin_path) }}?return={{ current_uri|url_encode }}">{{ icon('login') }} {{ t('login') }}</a>
+        {% endif %}
+        {% if is_global_admin %}<a class="btn" href="{{ root_url('admin/sites') }}">{{ icon('settings') }} {{ t('manage_sites') }}</a>{% endif %}
+    </p>
+{% endblock %}

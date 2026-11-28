@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+{#
+    Base layout. Themes can replace this file (themes/<id>/templates/layout.twig) or extend it
+    with {% extends '@base/layout.twig' %} and override single blocks:
+      head_extra · body_class · topbar · brand · search · userbar · sidebar · before_content ·
+      after_content · footer · after_shell (full width, below everything) · body_end
+#}
+<html lang="{{ lang }}" data-theme="{{ theme.id }}" data-scheme="{{ color_scheme == 'auto' ? 'light' : color_scheme }}" data-scheme-pref="{{ color_scheme }}"{% if theme.fixedScheme() %} data-scheme-fixed{% endif %}>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="same-origin">
+    {% set page_title = block('title') is defined ? block('title')|trim : root_title %}
+    <title>{{ page_title }}{% if site and site.title() != page_title %} · {{ site.title() }}{% endif %} · {{ app_name }}</title>
+    {# resolves light/dark before the first paint (no flash) #}
+    <script src="{{ asset('js/scheme.js') }}"></script>
+    <link rel="stylesheet" href="{{ asset('css/app.css') }}">
+    {% if theme.hasCss() %}<link rel="stylesheet" href="{{ root_url('theme/' ~ theme.id ~ '/theme.css') }}?v={{ theme.cssVersion() }}">{% endif %}
+    {% if accent_color %}<style>:root { --accent: {{ accent_color }}; }</style>{% endif %}
+    {% if custom_css %}<style>{{ custom_css|raw }}</style>{% endif %}
+    {% block head_extra %}{% endblock %}
+    {% block head %}{% endblock %}
+</head>
+<body class="theme-{{ theme.id }}{% block body_class %}{% endblock %}">
+{% if theme_preview %}
+    <div class="theme-preview-bar">
+        {{ icon('palette') }} {{ t('theme_preview_active', {'theme': theme.label()}) }}
+        <a href="?theme_preview=off">{{ t('theme_preview_end') }}</a>
+    </div>
+{% endif %}
+{% block topbar %}
+<header class="topbar">
+    <button class="btn ghost nav-toggle" type="button" data-toggle-nav aria-label="{{ t('navigation') }}">{{ icon('menu') }}</button>
+    {% block brand %}
+    {# No site switcher / site list anywhere: a site is reached only through its own address. #}
+    <a class="brand" href="{{ site ? url('/') : root_url('start') }}">
+        <span class="brand-mark">{{ icon('book') }}</span>
+        <span class="brand-name">{{ app_name }}</span>
+        {% if site and (multi_site or isolated) %}<span class="brand-site">{{ site.title() }}</span>{% endif %}
+    </a>
+    {% endblock %}
+
+    {% block search %}
+    <form class="search" action="{{ site ? url('search') : root_url('search') }}" method="get" role="search">
+        {{ icon('search') }}
+        <input type="search" name="q" value="{{ q ?? '' }}" maxlength="200"
+               placeholder="{{ site ? t('search_placeholder_site', {'site': site.title()}) : t('search_all_placeholder') }}"
+               aria-label="{{ t('search') }}">
+        {% if not site or (scope is defined and scope == 'all') %}<input type="hidden" name="scope" value="all">{% endif %}
+    </form>
+    {% endblock %}
+
+    {% block userbar %}
+    <nav class="userbar">
+        {% if not theme.fixedScheme() %}
+            <details class="menu scheme-menu"{% if scheme_saved %} data-prefs-url="{{ root_url('account/preferences') }}" data-csrf="{{ csrf }}"{% endif %}>
+                <summary title="{{ t('appearance') }}" aria-label="{{ t('appearance') }}"><span class="scheme-icon-light">{{ icon('sun') }}</span><span class="scheme-icon-dark">{{ icon('moon') }}</span></summary>
+                <div class="menu-items">
+                    <div class="menu-label">{{ t('appearance') }}</div>
+                    <button type="button" data-scheme-set="auto" class="{{ color_scheme == 'auto' ? 'active' : '' }}">{{ icon('monitor') }} {{ t('scheme_auto') }}</button>
+                    <button type="button" data-scheme-set="light" class="{{ color_scheme == 'light' ? 'active' : '' }}">{{ icon('sun') }} {{ t('scheme_light') }}</button>
+                    <button type="button" data-scheme-set="dark" class="{{ color_scheme == 'dark' ? 'active' : '' }}">{{ icon('moon') }} {{ t('scheme_dark') }}</button>
+                </div>
+            </details>
+        {% endif %}
+        <details class="menu">
+            <summary title="{{ t('language') }}">{{ icon('globe') }} {{ lang|upper }}</summary>
+            <div class="menu-items">
+                {% for l in languages %}
+                    <a href="?lang={{ l }}" class="{{ l == lang ? 'active' : '' }}">{{ t('lang_' ~ l) }}</a>
+                {% endfor %}
+            </div>
+        </details>
+        {% if site and is_admin %}
+            <a href="{{ url('admin') }}" title="{{ t('admin') }}">{{ icon('settings') }}<span class="user-name">{{ t('admin') }}</span></a>
+        {% elseif is_global_admin %}
+            <a href="{{ root_url('admin/sites') }}" title="{{ t('admin') }}">{{ icon('settings') }}<span class="user-name">{{ t('admin') }}</span></a>
+        {% endif %}
+        {% if user.authenticated %}
+            <details class="menu">
+                <summary title="{{ user.raw }}"><span class="avatar">{{ user.label()|slice(0, 2) }}</span><span class="user-name">{{ user.label() }}</span> {{ icon('chevron-down') }}</summary>
+                <div class="menu-items">
+                    <div class="menu-label">{{ user.raw }}{% if user.local %} · {{ t('local_account') }}{% endif %}</div>
+                    <div style="padding:2px 10px 8px"><span class="role-badge role-{{ role }}">{{ t('role_' ~ role) }}</span></div>
+                    <a href="{{ root_url('account') }}">{{ icon('user') }} {{ t('my_account') }}</a>
+                    {% if user.canSignOut() %}
+                        <div class="menu-sep"></div>
+                        <form method="post" action="{{ root_url('logout') }}">
+                            <input type="hidden" name="_csrf" value="{{ csrf }}">
+                            <button type="submit">{{ icon('logout') }} {{ t('logout') }}</button>
+                        </form>
+                    {% endif %}
+                </div>
+            </details>
+        {% else %}
+            {% if login_enabled %}<a href="{{ root_url(signin_path) }}?return={{ current_uri|url_encode }}">{{ icon('login') }} {{ t('login') }}</a>{% endif %}
+        {% endif %}
+    </nav>
+    {% endblock %}
+</header>
+{% endblock %}
+
+<div class="shell">
+    {% block sidebar %}
+    <aside class="sidebar" id="sidebar">
+        {% if site %}
+            {% import '_tree.twig' as nav %}
+            <ul class="tree">
+                <li class="{{ active_path is defined and active_path == '' ? 'active' : '' }}">
+                    <a class="tree-root" href="{{ url('/') }}">{{ icon('home') }} {{ root_title }}</a>
+                </li>
+            </ul>
+            {{ nav.render(tree) }}
+        {% endif %}
+    </aside>
+    {% endblock %}
+
+    <main class="content" id="main">
+        <div class="content-inner">
+            {% for f in flash %}
+                <div class="flash flash-{{ f.type }}" role="status">{{ icon(f.type == 'success' ? 'check' : (f.type == 'error' ? 'alert' : 'info')) }}<div>{{ f.message }}</div></div>
+            {% endfor %}
+            {% block before_content %}
+            {% if breadcrumbs is defined and breadcrumbs|length > 1 %}
+                <nav class="crumbs" aria-label="breadcrumb">
+                    {% for c in breadcrumbs %}
+                        {% if not loop.last %}<a href="{{ page_url(c.path) }}">{{ c.label }}</a>{{ icon('chevron-right') }}{% else %}<span>{{ c.label }}</span>{% endif %}
+                    {% endfor %}
+                </nav>
+            {% endif %}
+            {% endblock %}
+            {% block content %}{% endblock %}
+            {% block after_content %}{% endblock %}
+            {% block footer %}
+            <footer class="page-footer">
+                <span>{{ footer_text ?: app_name }}</span>
+                {% if tagline %}<span>{{ tagline }}</span>{% endif %}
+            </footer>
+            {% endblock %}
+        </div>
+    </main>
+</div>
+{% block after_shell %}{% endblock %}
+<script src="{{ asset('js/app.js') }}"></script>
+{% block scripts %}{% endblock %}
+{% block body_end %}{% endblock %}
+</body>
+</html>

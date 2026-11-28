@@ -1,0 +1,26 @@
+{% extends 'layout.twig' %}
+{% set signin_needed = status == 403 and not user.authenticated and login_enabled %}
+{% block title %}{{ signin_needed ? t('signin_required') : status }}{% endblock %}
+{% block content %}
+    {% if signin_needed %}
+        {# not an error for the visitor: the content is just not public #}
+        <div class="error-page signin-needed">
+            <div class="signin-needed-icon">{{ icon('lock') }}</div>
+            <h1>{{ t('signin_required') }}</h1>
+            <p class="muted">{{ site ? t('signin_required_site', {'site': site.title()}) : t('signin_required_text') }}</p>
+            <p class="btn-group" style="justify-content:center">
+                <a class="btn primary" href="{{ root_url(signin_path) }}?return={{ current_uri|url_encode }}">{{ icon('login') }} {{ t('login') }}</a>
+            </p>
+        </div>
+    {% else %}
+        <div class="error-page">
+            <div class="code">{{ status }}</div>
+            <h1>{{ status == 404 ? t('err_404') : (status == 403 ? t('err_403') : t('err_500')) }}</h1>
+            <p class="muted">{{ message }}</p>
+            <p class="btn-group" style="justify-content:center">
+                <a class="btn" href="{{ site ? url('/') : root_url('start') }}">{{ icon('home') }} {{ t('back_home') }}</a>
+            </p>
+        </div>
+        {% if details %}<pre class="error-details">{{ details }}</pre>{% endif %}
+    {% endif %}
+{% endblock %}

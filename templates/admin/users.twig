@@ -1,0 +1,44 @@
+{% extends 'layout.twig' %}
+{% block title %}{{ t('local_users') }}{% endblock %}
+{% block content %}
+    <h1>{{ t('admin') }}</h1>
+    {% include 'admin/_nav.twig' with {'active': 'users'} %}
+    {% if not enabled %}<div class="flash flash-warning">{{ icon('alert') }}<div>{{ t('local_users_disabled') }}</div></div>{% endif %}
+
+    <div class="card">
+        <div class="card-head">
+            <h3>{{ icon('user') }} {{ t('local_users') }}</h3>
+            <a class="btn primary small" href="{{ root_url('admin/users/edit') }}">{{ icon('plus') }} {{ t('new_user') }}</a>
+        </div>
+        <div class="card-body hint">{{ t('local_users_help') }}</div>
+        {% if accounts|length == 0 %}
+            <div class="card-body"><div class="empty">{{ t('no_local_users') }}</div></div>
+        {% else %}
+        <div class="table-wrap">
+        <table class="table">
+            <thead><tr><th>{{ t('username') }}</th><th>{{ t('display_name') }}</th><th>{{ t('role') }}</th><th>{{ t('status') }}</th><th>{{ t('last_login') }}</th><th></th></tr></thead>
+            {% for a in accounts %}
+                <tr>
+                    <td><code>{{ a.username }}</code></td>
+                    <td>{{ a.displayName }}{% if a.email %}<br><small class="muted">{{ a.email }}</small>{% endif %}</td>
+                    <td><span class="role-badge role-{{ a.role }}">{{ t('role_' ~ a.role) }}</span></td>
+                    <td>{% if a.active %}<span class="badge">{{ t('active') }}</span>{% else %}<span class="badge badge-archived">{{ t('disabled') }}</span>{% endif %}
+                        {% if a.mustChange %}<span class="badge badge-draft">{{ t('must_change_short') }}</span>{% endif %}</td>
+                    <td class="small muted">{{ a.lastLogin ? a.lastLogin|iso_date : '—' }}</td>
+                    <td class="nowrap">
+                        <a class="btn small" href="{{ root_url('admin/users/edit') }}?u={{ a.username|url_encode }}">{{ icon('edit') }} {{ t('edit') }}</a>
+                        {% if not (user.local and user.name == a.username) %}
+                            <form method="post" action="{{ root_url('admin/users/delete') }}" class="inline" data-confirm="{{ t('confirm_delete_user', {'user': a.username}) }}">
+                                <input type="hidden" name="_csrf" value="{{ csrf }}">
+                                <input type="hidden" name="username" value="{{ a.username }}">
+                                <button class="btn small danger" type="submit" title="{{ t('delete') }}">{{ icon('trash') }}</button>
+                            </form>
+                        {% endif %}
+                    </td>
+                </tr>
+            {% endfor %}
+        </table>
+        </div>
+        {% endif %}
+    </div>
+{% endblock %}

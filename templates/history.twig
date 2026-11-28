@@ -1,0 +1,58 @@
+{% extends 'layout.twig' %}
+{% block title %}{{ t('history') }}: {{ title }}{% endblock %}
+{% block content %}
+    <div class="page-header">
+        <div>
+            <h1>{{ t('history') }}</h1>
+            <div class="page-meta"><span>{{ icon('file') }} {{ title }}</span><span>{{ t('revisions_count', {'count': revisions|length}) }}</span></div>
+        </div>
+        <div class="actions">{% if exists %}<a class="btn" href="{{ page_url(view_path) }}">{{ icon('eye') }} {{ t('back_to_page') }}</a>{% endif %}</div>
+    </div>
+    {% if not exists %}<div class="flash flash-warning">{{ icon('alert') }}<div>{{ t('page_deleted_notice') }}</div></div>{% endif %}
+
+    {% if revisions|length == 0 %}
+        <div class="empty">{{ t('no_history') }}</div>
+    {% else %}
+        <form method="get" action="{{ url('history/' ~ path) }}">
+            <div class="card"><div class="table-wrap">
+                <table class="table">
+                    <thead>
+                    <tr>
+                        <th title="{{ t('compare_from') }}">A</th><th title="{{ t('compare_to') }}">B</th>
+                        <th>{{ t('date') }}</th><th>{{ t('version') }}</th><th>{{ t('author') }}</th>
+                        <th>{{ t('comment') }}</th><th>{{ t('status') }}</th><th></th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    {% for r in revisions %}
+                        <tr>
+                            <td><input type="radio" name="a" value="{{ r.id }}" {{ loop.index == 2 or (loop.length == 1) ? 'checked' }}></td>
+                            <td><input type="radio" name="b" value="{{ r.id }}" {{ loop.first ? 'checked' }}></td>
+                            <td class="nowrap"><a href="{{ url('history/' ~ path) }}?rev={{ r.id }}">{{ r.id|rev_date }}</a></td>
+                            <td class="nowrap">v{{ r.descriptor.versionLabel() }} · {{ t('rev_short') }} {{ r.descriptor.revision }}</td>
+                            <td>{{ r.descriptor.modifiedBy }}</td>
+                            <td>{{ r.descriptor.comment }}</td>
+                            <td>{{ t('status_' ~ r.descriptor.status) }}</td>
+                            <td class="nowrap">
+                                {% if loop.first and exists %}<span class="badge badge-accent">{{ t('current') }}</span>
+                                {% elseif can_restore %}
+                                    <button class="btn small" type="submit" form="restore-{{ loop.index }}">{{ icon('restore') }} {{ t('restore') }}</button>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div></div>
+            {% if revisions|length > 1 %}<button class="btn primary" type="submit">{{ icon('compare') }} {{ t('compare') }}</button>{% endif %}
+        </form>
+        {% for r in revisions %}
+            {% if can_restore and not (loop.first and exists) %}
+                <form id="restore-{{ loop.index }}" method="post" action="{{ url('restore/' ~ path) }}" hidden data-confirm="{{ t('confirm_restore') }}">
+                    <input type="hidden" name="_csrf" value="{{ csrf }}">
+                    <input type="hidden" name="rev" value="{{ r.id }}">
+                </form>
+            {% endif %}
+        {% endfor %}
+    {% endif %}
+{% endblock %}

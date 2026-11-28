@@ -1,0 +1,68 @@
+{% extends 'layout.twig' %}
+{% block title %}{{ is_new ? t('new_layout') : l.label() }}{% endblock %}
+{% block content %}
+    <h1>{{ is_new ? t('new_layout') : l.label() }}</h1>
+    {% include 'admin/_nav.twig' with {'active': 'pdf'} %}
+
+    <form method="post" action="{{ root_url('admin/pdf/save') }}" enctype="multipart/form-data">
+        <input type="hidden" name="_csrf" value="{{ csrf }}">
+        <input type="hidden" name="is_new" value="{{ is_new ? '1' : '0' }}">
+
+        <div class="card">
+            <div class="card-head"><h3>{{ icon('file') }} {{ t('page_setup') }}</h3>
+                {% if not is_new %}<a class="btn small" href="{{ root_url('admin/pdf/preview') }}?id={{ l.id|url_encode }}" target="_blank" rel="noopener">{{ icon('eye') }} {{ t('preview') }}</a>{% endif %}
+            </div>
+            <div class="card-body form-grid">
+                <label>{{ t('title') }} <input type="text" name="title" value="{{ l.title }}" required maxlength="100"></label>
+                <label>ID
+                    {% if is_new %}<input type="text" name="id" required pattern="[a-z0-9][a-z0-9_\-]*" maxlength="40" placeholder="corporate">
+                    {% else %}<input type="text" value="{{ l.id }}" disabled><input type="hidden" name="id" value="{{ l.id }}">{% endif %}
+                </label>
+                <label>{{ t('paper') }}
+                    <select name="paper">{% for p in papers %}<option value="{{ p }}" {{ l.paper == p ? 'selected' }}>{{ p|upper }}</option>{% endfor %}</select>
+                </label>
+                <label>{{ t('orientation') }}
+                    <select name="orientation">
+                        <option value="portrait" {{ l.orientation == 'portrait' ? 'selected' }}>{{ t('portrait') }}</option>
+                        <option value="landscape" {{ l.orientation == 'landscape' ? 'selected' }}>{{ t('landscape') }}</option>
+                    </select>
+                </label>
+                <label>{{ t('margin_top') }} (mm) <input type="number" name="margin_top" min="0" max="80" value="{{ l.marginTop }}"></label>
+                <label>{{ t('margin_bottom') }} (mm) <input type="number" name="margin_bottom" min="0" max="80" value="{{ l.marginBottom }}"></label>
+                <label>{{ t('margin_left') }} (mm) <input type="number" name="margin_left" min="0" max="80" value="{{ l.marginLeft }}"></label>
+                <label>{{ t('margin_right') }} (mm) <input type="number" name="margin_right" min="0" max="80" value="{{ l.marginRight }}"></label>
+                <label class="check"><input type="checkbox" name="cover" value="1" {{ l.cover ? 'checked' }}> {{ t('cover_page') }}</label>
+                <label class="check"><input type="checkbox" name="toc" value="1" {{ l.toc ? 'checked' }}> {{ t('toc_folders') }}</label>
+                <label class="check"><input type="checkbox" name="is_default" value="1" {{ is_default ? 'checked' }}> {{ t('default_layout') }}</label>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-head"><h3>{{ icon('edit') }} {{ t('header_footer') }}</h3></div>
+            <div class="card-body">
+                <p class="hint">{{ t('placeholders_help') }}</p>
+                <div class="placeholder-list" style="margin-bottom:14px">{% for p in placeholders %}<code>{{ '{' ~ p ~ '}' }}</code>{% endfor %}</div>
+                <div class="form-grid">
+                    <label class="wide">{{ t('header_html') }}<textarea name="header" rows="5" class="code" spellcheck="false">{{ l.header }}</textarea></label>
+                    <label class="wide">{{ t('footer_html') }}<textarea name="footer" rows="5" class="code" spellcheck="false">{{ l.footer }}</textarea></label>
+                    <label class="wide">CSS<textarea name="css" rows="10" class="code" spellcheck="false">{{ l.css }}</textarea>
+                        <span class="hint">{{ t('pdf_css_hint') }}</span></label>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-head"><h3>{{ icon('book') }} {{ t('logo') }}</h3></div>
+            <div class="card-body form-grid">
+                <label>{{ t('upload_logo') }} <input type="file" name="logo" accept="image/png,image/jpeg,image/gif">
+                    <span class="hint">{{ t('logo_hint') }}</span></label>
+                {% if l.logo %}<label class="check"><input type="checkbox" name="remove_logo" value="1"> {{ t('remove_logo') }} <code>{{ l.logo }}</code></label>{% endif %}
+            </div>
+        </div>
+
+        <div class="save-bar">
+            <button class="btn primary" type="submit">{{ icon('save') }} {{ t('save') }}</button>
+            <a class="btn" href="{{ root_url('admin/pdf') }}">{{ t('cancel') }}</a>
+        </div>
+    </form>
+{% endblock %}

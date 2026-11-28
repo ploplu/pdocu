@@ -1,0 +1,53 @@
+/* Corporate — coloured header, square shapes, full-width footer (see templates/layout.twig) */
+:root {
+    --accent: #0f4c81;
+    --bg-side: #f4f6f9;
+    --bg-subtle: #f4f6f9;
+    --radius: 3px;
+    --radius-sm: 2px;
+    --header-h: 60px;
+    --shadow: none;
+    --font: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+}
+:root[data-scheme="dark"] {
+    --accent: #5aa2e0;
+    --bg-side: #111820;
+}
+
+/* header bar in the accent colour */
+.topbar {
+    background: var(--accent);
+    border-bottom: 0;
+    backdrop-filter: none;
+    color: #fff;
+}
+[data-scheme="dark"] .topbar { background: #0c2a47; }
+.topbar .brand, .topbar .brand-site, .userbar > a, .userbar > .menu > summary, .topbar .nav-toggle { color: #fff; }
+.topbar .brand-site::before { color: rgba(255, 255, 255, .45); }
+.brand-mark { background: #fff; color: var(--accent); border-radius: 3px; }
+[data-scheme="dark"] .brand-mark { background: var(--accent); color: #0c2a47; }
+.userbar > a:hover, .userbar > .menu > summary:hover, .topbar .nav-toggle:hover { background: rgba(255, 255, 255, .14); }
+.topbar .search input { background: rgba(255, 255, 255, .14); border-color: transparent; color: #fff; }
+.topbar .search input::placeholder { color: rgba(255, 255, 255, .7); }
+.topbar .search .icon { color: rgba(255, 255, 255, .8); }
+.topbar .search input:focus { background: #fff; color: #1d2733; box-shadow: none; }
+.avatar { background: rgba(255, 255, 255, .2); color: #fff; }
+
+/* navigation: section-style active state */
+.sidebar { border-right: 1px solid var(--border); }
+.tree li.active > a, .tree-root.active { background: transparent; box-shadow: inset 3px 0 0 var(--accent); border-radius: 0; }
+.tree a, .tree summary { border-radius: 0; }
+
+/* headings */
+h1 { font-weight: 600; }
+.markdown-body h2 { border-bottom: 2px solid var(--accent); }
+.page-header { border-bottom: 2px solid var(--border); }
+
+/* footer: the in-page footer is replaced by a full-width bar */
+.corp-footer {
+    display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-between; align-items: center;
+    padding: 18px 28px; background: #1d2733; color: #c6ced8; font-size: .84rem;
+}
+.corp-footer strong { color: #fff; }
+.corp-footer a { color: #fff; }
+@media print { .corp-footer { display: none; } }

@@ -1,0 +1,25 @@
+/* Handbook — article on the left, navigation on the right */
+:root {
+    --accent: #7c3aed;
+    --bg-side: #f8fafc;
+    --radius: 10px;
+    --radius-sm: 8px;
+}
+:root[data-scheme="dark"] { --accent: #a78bfa; --accent-fg: #1e1033; --bg-side: #12151c; }
+
+@media (min-width: 901px) {
+    .shell { flex-direction: row-reverse; }
+    .sidebar { border-right: 0; border-left: 1px solid var(--border); width: 300px; }
+    .topbar .search { max-width: 640px; margin: 0 auto; }
+    .topbar .search input { height: 38px; border-radius: 20px; }
+    .userbar { margin-left: 0; }
+    .content { padding-left: 56px; padding-right: 48px; }
+}
+.brand-mark { border-radius: 10px; background: linear-gradient(135deg, var(--accent), #db2777); }
+.tree li.active > a, .tree-root.active { background: var(--accent); color: var(--accent-fg); }
+.tree li.active > a .icon, .tree-root.active .icon { color: var(--accent-fg); }
+.page-header { border-bottom: 0; }
+.page-header h1 { font-size: 2rem; letter-spacing: -.02em; }
+.markdown-body h1, .markdown-body h2 { border-bottom: 0; }
+.markdown-body h2 { font-size: 1.4rem; }
+.card { border-radius: 14px; }

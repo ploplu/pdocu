@@ -1,0 +1,8 @@
+{
+    "name": "Modern",
+    "description": "Clean default look with navigation on the left. Follows the light/dark setting.",
+    "author": "pdocu",
+    "version": "1.0",
+    "scheme": "auto",
+    "preview": ["#ffffff", "#f4f5f7", "#2563eb", "#1b1f24"]
+}

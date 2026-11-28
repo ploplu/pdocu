@@ -1,0 +1,35 @@
+{% extends 'layout.twig' %}
+{% block title %}{{ page.title() }}{% endblock %}
+{% block content %}
+    <div class="page-header">
+        <div>
+            <h1>{{ page.title() }}</h1>
+            {% include '_meta.twig' %}
+        </div>
+        <div class="actions">
+            {% if can_edit %}<a class="btn primary" href="{{ url('edit/' ~ path) }}">{{ icon('edit') }} {{ t('edit') }}</a>{% endif %}
+            <a class="btn" href="{{ url('history/' ~ path) }}">{{ icon('clock') }} {{ t('history') }}</a>
+            {% include '_export_menu.twig' with {'is_folder': false} %}
+            {% if can_delete %}
+                <form method="post" action="{{ url('delete/' ~ path) }}" class="inline" data-confirm="{{ t('confirm_delete') }}">
+                    <input type="hidden" name="_csrf" value="{{ csrf }}">
+                    <button class="btn danger" type="submit" title="{{ t('delete') }}">{{ icon('trash') }}</button>
+                </form>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if lock and lock.user != user.name %}
+        <div class="flash flash-info">{{ icon('lock') }}<div>{{ t('being_edited_by', {'user': lock.user}) }}</div></div>
+    {% endif %}
+
+    <div class="doc-wrap">
+        <article class="markdown-body">{{ html|raw }}{% include '_attachments.twig' %}</article>
+        {% if toc|length > 2 %}
+            <nav class="toc" aria-label="{{ t('toc') }}">
+                <strong>{{ t('toc') }}</strong>
+                <ul>{% for h in toc %}{% if h.level >= 2 and h.level <= 3 %}<li class="lvl{{ h.level }}"><a href="#{{ h.id }}">{{ h.text }}</a></li>{% endif %}{% endfor %}</ul>
+            </nav>
+        {% endif %}
+    </div>
+{% endblock %}

@@ -1,0 +1,37 @@
+{#
+    Theme cards (radio buttons named "theme").
+    themes: ThemeRegistry::all() · current: selected id ('' = the "none" card)
+    none_label: if set, an extra first card with value '' (e.g. "Site default")
+    preview: show the admin preview link
+#}
+{% macro picker(themes, current, none_label = null, preview = false) %}
+    <div class="theme-picker" role="radiogroup">
+        {% if none_label %}
+            <label class="theme-card {{ current == '' ? 'selected' : '' }}">
+                <input type="radio" name="theme" value="" {{ current == '' ? 'checked' }}>
+                <span class="theme-swatch theme-swatch-none" aria-hidden="true">{{ icon('layers') }}</span>
+                <strong>{{ none_label }}</strong>
+                <span class="hint">{{ t('theme_none_hint') }}</span>
+            </label>
+        {% endif %}
+        {% for th in themes %}
+            {% set c = th.preview %}
+            {% set bg = c[0] ?? '#ffffff' %}{% set side = c[1] ?? '#f4f5f7' %}{% set acc = c[2] ?? '#2563eb' %}{% set fg = c[3] ?? '#1b1f24' %}
+            <label class="theme-card {{ th.id == current ? 'selected' : '' }}">
+                <input type="radio" name="theme" value="{{ th.id }}" {{ th.id == current ? 'checked' }}>
+                <span class="theme-swatch" aria-hidden="true">
+                    <span class="sw-side" style="background: {{ side }}"><i style="background: {{ fg }}"></i><i style="background: {{ fg }}"></i><i style="background: {{ acc }}; opacity:.9"></i><i style="background: {{ fg }}"></i></span>
+                    <span class="sw-main" style="background: {{ bg }}"><b style="background: {{ acc }}"></b><i style="background: {{ fg }}"></i><i style="background: {{ fg }}"></i></span>
+                </span>
+                <strong>{{ th.label() }}{% if th.fixedScheme() %}<span class="theme-badge">{{ t('scheme_' ~ th.scheme) }}</span>{% endif %}</strong>
+                {% if th.description %}<span class="hint">{{ th.description }}</span>{% endif %}
+                {% if preview or th.author %}
+                    <span class="theme-actions">
+                        {% if preview %}<a href="{{ root_url('start') }}?theme_preview={{ th.id }}" target="_blank" rel="noopener">{{ icon('eye') }} {{ t('preview') }}</a>{% endif %}
+                        {% if th.author %}<span class="muted">{{ th.author }}{% if th.version %} · {{ th.version }}{% endif %}</span>{% endif %}
+                    </span>
+                {% endif %}
+            </label>
+        {% endfor %}
+    </div>
+{% endmacro %}

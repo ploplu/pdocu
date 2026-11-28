@@ -1,0 +1,8 @@
+{
+    "name": "Midnight",
+    "description": "Always dark: deep navy with a cyan accent. The light/dark switch is hidden.",
+    "author": "pdocu",
+    "version": "1.0",
+    "scheme": "dark",
+    "preview": ["#0b1020", "#0f162b", "#22d3ee", "#e2e8f0"]
+}

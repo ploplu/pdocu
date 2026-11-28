@@ -1,0 +1,89 @@
+{% extends 'layout.twig' %}
+{% block title %}{{ is_new ? t('new_site') : s.title() }}{% endblock %}
+{% block content %}
+    {% import 'admin/_role_macros.twig' as m %}
+    <h1>{{ is_new ? t('new_site') : s.title() }}</h1>
+    {% include 'admin/_nav.twig' with {'active': 'sites'} %}
+    {% if error %}<div class="flash flash-error">{{ icon('alert') }}<div>{{ error }}</div></div>{% endif %}
+
+    <form method="post" action="{{ root_url('admin/sites/save') }}">
+        <input type="hidden" name="_csrf" value="{{ csrf }}">
+        <input type="hidden" name="is_new" value="{{ is_new ? '1' : '0' }}">
+
+        <div class="card">
+            <div class="card-head"><h3>{{ icon('book') }} {{ t('general') }}</h3></div>
+            <div class="card-body form-grid">
+                <label>{{ t('site_name') }} <input type="text" name="title" value="{{ s.title }}" required maxlength="120"></label>
+                <label>ID
+                    {% if is_new %}
+                        <input type="text" name="id" required pattern="[a-z0-9][a-z0-9_\-]*" maxlength="40" placeholder="erp">
+                        <span class="hint">{{ t('site_id_hint') }}</span>
+                    {% else %}
+                        <input type="text" value="{{ s.id }}" disabled><input type="hidden" name="id" value="{{ s.id }}">
+                    {% endif %}
+                </label>
+                <label>{{ t('sort_order') }} <input type="number" name="order" value="{{ s.order }}"></label>
+                <label>{{ t('language') }}
+                    <select name="lang">
+                        <option value="">{{ t('inherit') }}</option>
+                        {% for l in languages %}<option value="{{ l }}" {{ s.lang == l ? 'selected' }}>{{ t('lang_' ~ l) }}</option>{% endfor %}
+                    </select>
+                </label>
+                <label class="wide">{{ t('description') }} <input type="text" name="description" value="{{ s.description }}" maxlength="1000"></label>
+                <label class="check wide"><input type="checkbox" name="is_default" value="1" {{ is_default ? 'checked' }}> {{ t('default_site') }}</label>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-head"><h3>{{ icon('globe') }} {{ t('hosts') }}</h3></div>
+            <div class="card-body">
+                <textarea name="hosts" rows="3" class="code" placeholder="erp.docs.example.com&#10;erp.*">{{ s.hosts|join("\n") }}</textarea>
+                <p class="hint">{{ t('hosts_help') }}</p>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-head"><h3>{{ icon('shield') }} {{ t('access') }}</h3></div>
+            <div class="card-body">
+                <div class="form-grid">
+                    <label>{{ t('min_read_role') }} {{ m.role_select('read', roles, s.readRole, false) }}</label>
+                    <label>{{ t('min_edit_role') }} {{ m.role_select('edit', roles, s.editRole, false) }}</label>
+                    <label>{{ t('default_role') }} {{ m.role_select('role_default', roles, s.roles.default, true) }}</label>
+                    <label>{{ t('anonymous_role') }} {{ m.role_select('role_anonymous', roles, s.roles.anonymous, true) }}</label>
+                </div>
+                <p class="hint">{{ t('site_roles_help') }}</p>
+                {{ m.mapping_tables(s.roles, roles) }}
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-head"><h3>{{ icon('palette') }} {{ t('theme') }}</h3></div>
+            <div class="card-body form-grid">
+                <label>{{ t('theme') }}
+                    <select name="theme">
+                        <option value="">{{ t('theme_inherit') }}</option>
+                        {% for th in themes %}<option value="{{ th.id }}" {{ s.theme == th.id ? 'selected' }}>{{ th.label() }}</option>{% endfor %}
+                    </select>
+                    <span class="hint">{{ t('theme_site_select_hint') }}</span>
+                </label>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-head"><h3>{{ icon('printer') }} {{ t('pdf_layouts') }}</h3></div>
+            <div class="card-body form-grid">
+                <label>{{ t('default_pdf_layout') }}
+                    <select name="pdf_layout">
+                        <option value="">{{ t('inherit') }}</option>
+                        {% for l in layouts %}<option value="{{ l.id }}" {{ s.pdfLayout == l.id ? 'selected' }}>{{ l.label() }}</option>{% endfor %}
+                    </select>
+                </label>
+            </div>
+        </div>
+
+        <div class="save-bar">
+            <button class="btn primary" type="submit">{{ icon('save') }} {{ t('save') }}</button>
+            <a class="btn" href="{{ root_url('admin/sites') }}">{{ t('cancel') }}</a>
+        </div>
+    </form>
+{% endblock %}

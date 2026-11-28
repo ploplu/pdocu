@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Sites of this installation (copy to sites.xml, or manage them in Admin → Sites).
+  Without sites.xml there is one implicit site whose data lives directly in data/.
+    host      = host name that opens the site (several <host> allowed)
+    read/edit = minimum role for the whole site (public | reader | editor | admin)
+    theme     = theme id (themes/<id>/), empty = global theme
+-->
+<sites>
+  <site id="docs" title="Documentation" order="10">
+    <host>docs.example.com</host>
+  </site>
+  <site id="internal" title="Internal" order="20" read="reader">
+    <host>internal.example.com</host>
+  </site>
+</sites>

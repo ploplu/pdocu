@@ -1,0 +1,42 @@
+{
+    "name": "pdocu/pdocu",
+    "description": "Flat-file documentation system (Markdown + XML descriptors)",
+    "type": "project",
+    "license": "proprietary",
+    "require": {
+        "php": ">=8.2",
+        "ext-dom": "*",
+        "ext-fileinfo": "*",
+        "ext-mbstring": "*",
+        "ext-simplexml": "*",
+        "ext-zip": "*",
+        "dompdf/dompdf": "^3.0",
+        "league/commonmark": "^2.5",
+        "php-di/php-di": "^7.0",
+        "slim/psr7": "^1.7",
+        "slim/slim": "^4.14",
+        "slim/twig-view": "^3.4",
+        "symfony/html-sanitizer": "^7.1",
+        "symfony/yaml": "^7.1"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^11.0"
+    },
+    "suggest": {
+        "ext-ldap": "Required for Active Directory group to role mapping",
+        "ext-gd": "Image support in PDF export"
+    },
+    "autoload": {
+        "psr-4": { "Pdocu\\": "src/" }
+    },
+    "autoload-dev": {
+        "psr-4": { "Pdocu\\Tests\\": "tests/" }
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "scripts": {
+        "test": "phpunit",
+        "serve": "php -S localhost:8080 -t public public/router.php"
+    }
+}

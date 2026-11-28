@@ -1,0 +1,76 @@
+<?php
+declare(strict_types=1);
+
+namespace Pdocu\Site;
+
+use Psr\Http\Message\ResponseFactoryInterface;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Server\MiddlewareInterface;
+use Psr\Http\Server\RequestHandlerInterface;
+use Slim\Exception\HttpNotFoundException;
+
+/**
+ * Selects the active site:
+ *   1. path prefix  /s/<id>/…      (always works, e.g. on the main host)
+ *   2. host name    erp.docs.example.com  (sites.xml <host> / <host-pattern>)
+ *   3. default site (or the only site)
+ *   4. otherwise    → neutral start page (/start); sites are never listed
+ * The prefix is stripped from the request path so all routes work unchanged.
+ */
+final class SiteMiddleware implements MiddlewareInterface
+{
+    /** routes that work without a site */
+    private const GLOBAL_ROUTES = ['/start', '/search', '/login', '/login/', '/logout', '/signin', '/account', '/account/preferences'];
+
+    public function __construct(
+        private readonly SiteContext $ctx,
+        private readonly ResponseFactoryInterface $responses,
+    ) {
+    }
+
+    public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
+    {
+        $registry = $this->ctx->registry();
+        $base = $this->ctx->basePath();
+        $uri = $request->getUri();
+        $path = $uri->getPath();
+        $rel = $base !== '' && str_starts_with($path, $base) ? substr($path, strlen($base)) : $path;
+        $rel = $rel === '' ? '/' : $rel;
+
+        $this->ctx->setRequestInfo($path . ($uri->getQuery() !== '' ? '?' . $uri->getQuery() : ''), $uri->getScheme() ?: 'http', $uri->getPort());
+
+        $prefixed = (bool)preg_match('#^/s/([a-z0-9][a-z0-9_-]*)(/.*)?$#', $rel, $m);
+        $hostSite = $registry->byHost($uri->getHost());
+
+        if ($hostSite !== null) {
+            // Host-bound site: isolated from the others.
+            if ($prefixed) {
+                if ($m[1] !== $hostSite->id) {
+                    throw new HttpNotFoundException($request, 'Not found');
+                }
+                return $this->responses->createResponse(301)->withHeader('Location', $base . ($m[2] ?? '/'));
+            }
+            if ($rel === '/start') {
+                return $this->responses->createResponse(302)->withHeader('Location', $base . '/');
+            }
+            $this->ctx->set($hostSite, '', 'host');
+        } elseif ($prefixed) {
+            $site = $registry->get($m[1]);
+            if ($site === null) {
+                throw new HttpNotFoundException($request, 'Unknown site: ' . $m[1]);
+            }
+            if (!isset($m[2])) {
+                return $this->responses->createResponse(301)->withHeader('Location', $base . '/s/' . $site->id . '/');
+            }
+            $this->ctx->set($site, '/s/' . $site->id, 'prefix');
+            $request = $request->withUri($uri->withPath($base . $m[2]));
+        } elseif ($site = $registry->default()) {
+            $this->ctx->set($site, '', 'default');
+        } elseif (!in_array($rel, self::GLOBAL_ROUTES, true) && !preg_match('#^/admin/(sites|settings|pdf|roles|users)(/|$)#', $rel) && !str_starts_with($rel, '/theme/')) {
+            return $this->responses->createResponse(302)->withHeader('Location', $base . '/start');
+        }
+
+        return $handler->handle($request->withAttribute('site', $this->ctx->isResolved() ? $this->ctx->site() : null));
+    }
+}

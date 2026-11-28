@@ -1,0 +1,99 @@
+{% extends 'layout.twig' %}
+{% block title %}{{ t('my_account') }}{% endblock %}
+{% block content %}
+    <h1>{{ t('my_account') }}</h1>
+    {% if account and account.mustChange %}<div class="flash flash-warning">{{ icon('lock') }}<div>{{ t('pw_change_required') }}</div></div>{% endif %}
+    {% for e in errors %}<div class="flash flash-error">{{ icon('alert') }}<div>{{ t(e, {'min': min_length}) }}</div></div>{% endfor %}
+
+    {% if account %}
+        {# local account: profile and password #}
+        <form method="post" action="{{ root_url('account') }}" style="max-width:640px">
+            <input type="hidden" name="_csrf" value="{{ csrf }}">
+            <div class="card">
+                <div class="card-head"><h3>{{ icon('user') }} {{ t('profile') }}</h3></div>
+                <table class="table kv">
+                    <tr><th>{{ t('username') }}</th><td><code>{{ account.username }}</code></td></tr>
+                    <tr><th>{{ t('role') }}</th><td><span class="role-badge role-{{ account.role }}">{{ t('role_' ~ account.role) }}</span></td></tr>
+                    <tr><th>{{ t('last_login') }}</th><td>{{ account.lastLogin|iso_date }}</td></tr>
+                </table>
+                <div class="card-body form-grid">
+                    <label class="wide">{{ t('display_name') }} <input type="text" name="display_name" value="{{ account.displayName }}" maxlength="120" autocomplete="name"></label>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-head"><h3>{{ icon('lock') }} {{ t('change_password') }}</h3></div>
+                <div class="card-body form-grid" style="grid-template-columns:1fr">
+                    <label>{{ t('current_password') }} <input type="password" name="current_password" maxlength="1024" autocomplete="current-password" {{ account.mustChange ? 'required' }}></label>
+                    <label>{{ t('new_password') }} <input type="password" name="new_password" maxlength="1024" minlength="{{ min_length }}" autocomplete="new-password" {{ account.mustChange ? 'required' }}>
+                        <span class="hint">{{ t('pw_rules', {'min': min_length}) }}</span></label>
+                    <label>{{ t('repeat_password') }} <input type="password" name="repeat_password" maxlength="1024" autocomplete="new-password" {{ account.mustChange ? 'required' }}></label>
+                </div>
+            </div>
+            <div class="form-actions" style="margin-bottom:28px">
+                <button class="btn primary" type="submit">{{ icon('save') }} {{ t('save') }}</button>
+            </div>
+        </form>
+    {% else %}
+        {# Windows / directory sign-in: nothing to edit here except preferences #}
+        <div class="card" style="max-width:640px">
+            <div class="card-head"><h3>{{ icon('user') }} {{ t('profile') }}</h3></div>
+            <table class="table kv">
+                <tr><th>{{ t('username') }}</th><td><code>{{ user.raw ?: user.name }}</code></td></tr>
+                <tr><th>{{ t('role') }}</th><td><span class="role-badge role-{{ role }}">{{ t('role_' ~ role) }}</span></td></tr>
+            </table>
+            <div class="card-body"><p class="hint">{{ t('account_directory_hint') }}</p></div>
+        </div>
+    {% endif %}
+
+    {% if not (account and account.mustChange) %}
+        <form method="post" action="{{ root_url('account/preferences') }}">
+            <input type="hidden" name="_csrf" value="{{ csrf }}">
+            <div class="card">
+                <div class="card-head"><h3>{{ icon('sun') }} {{ t('appearance') }}</h3></div>
+                <div class="card-body">
+                    {% if theme.fixedScheme() %}
+                        <p class="hint">{{ t('scheme_fixed_by_theme', {'theme': theme.label(), 'scheme': t('scheme_' ~ theme.scheme)|lower}) }}</p>
+                    {% endif %}
+                    <p class="hint">{{ t('my_scheme_hint') }}</p>
+                    <div class="theme-picker scheme-picker" role="radiogroup">
+                        {% for s in ['auto', 'light', 'dark'] %}
+                            <label class="theme-card scheme-card {{ my_scheme == s ? 'selected' : '' }}">
+                                <input type="radio" name="scheme" value="{{ s }}" {{ my_scheme == s ? 'checked' }}>
+                                <span class="scheme-swatch scheme-swatch-{{ s }}" aria-hidden="true">{{ icon(s == 'auto' ? 'monitor' : (s == 'light' ? 'sun' : 'moon')) }}</span>
+                                <strong>{{ t('scheme_' ~ s) }}</strong>
+                            </label>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+            <div class="card">
+                <div class="card-head"><h3>{{ icon('globe') }} {{ t('language') }}</h3></div>
+                <div class="card-body">
+                    <label style="max-width:320px;display:block">
+                        <select name="lang">
+                            <option value="" {{ my_lang == '' ? 'selected' }}>{{ t('lang_auto') }}</option>
+                            {% for l in languages %}
+                                <option value="{{ l }}" {{ my_lang == l ? 'selected' }}>{{ t('lang_' ~ l) }}</option>
+                            {% endfor %}
+                        </select>
+                    </label>
+                    <p class="hint">{{ t('my_lang_hint') }}</p>
+                </div>
+            </div>
+            <div class="card">
+                <div class="card-head"><h3>{{ icon('palette') }} {{ t('my_theme') }}</h3></div>
+                <div class="card-body">
+                    {% if user_themes %}
+                        <p class="hint">{{ t('my_theme_hint') }}</p>
+                        {% import '_theme_picker.twig' as tp %}
+                        {{ tp.picker(themes, my_theme, t('theme_use_default')) }}
+                    {% else %}
+                        <p class="hint">{{ t('user_themes_disabled') }}</p>
+                    {% endif %}
+                </div>
+            </div>
+            <div class="save-bar"><button class="btn primary" type="submit">{{ icon('save') }} {{ t('save') }}</button></div>
+        </form>
+    {% endif %}
+{% endblock %}

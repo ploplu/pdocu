@@ -1,0 +1,45 @@
+{% extends 'layout.twig' %}
+{% block title %}{{ t('search') }}{% endblock %}
+{% set action = site and not no_site ? url('search') : root_url('search') %}
+{% block content %}
+    <h1>{{ t('search') }}</h1>
+    <form action="{{ action }}" method="get" class="search-big" role="search">
+        <input type="search" name="q" value="{{ q }}" autofocus maxlength="200" placeholder="{{ t('search_placeholder') }}">
+        {% if scope == 'all' %}<input type="hidden" name="scope" value="all">{% endif %}
+        <button class="btn primary" type="submit">{{ icon('search') }} {{ t('search') }}</button>
+    </form>
+    {% if can_search_all and site and not no_site %}
+        <nav class="scope-tabs">
+            <a href="{{ url('search') }}?q={{ q|url_encode }}" class="{{ scope == 'site' ? 'active' : '' }}">{{ t('search_this_site', {'site': site.title()}) }}</a>
+            <a href="{{ url('search') }}?scope=all&amp;q={{ q|url_encode }}" class="{{ scope == 'all' ? 'active' : '' }}">{{ t('search_all_sites') }}</a>
+        </nav>
+    {% endif %}
+    <p class="hint">{{ t('search_help') }}</p>
+
+    {% if q %}
+        <p class="muted">{{ t('results_count', {'count': results|length}) }}</p>
+        {% if results|length == 0 %}
+            <div class="empty">{{ t('no_results') }}</div>
+        {% else %}
+            <ol class="results">
+                {% for r in results %}
+                    <li>
+                        <a class="r-title" href="{{ r.url }}">{{ r.title }}</a>
+                        <div class="r-path">
+                            <span>/{{ r.path }}</span>
+                        </div>
+                        <div class="r-excerpt">{{ r.excerpt }}{{ r.excerpt|length >= 240 ? '…' }}</div>
+                        {% if r.tags|length %}<div class="tag-cloud" style="margin-top:6px">{% for tag in r.tags %}<span class="tag">{{ icon('tag') }}{{ tag }}</span>{% endfor %}</div>{% endif %}
+                    </li>
+                {% endfor %}
+            </ol>
+        {% endif %}
+    {% endif %}
+
+    {% if tags|length > 0 %}
+        <h2 style="margin-top:36px">{{ t('tags') }}</h2>
+        <div class="tag-cloud">
+            {% for tag, n in tags %}<a class="tag" href="{{ action }}?q=tag:{{ tag|url_encode }}{{ scope == 'all' ? '&scope=all' : '' }}">{{ icon('tag') }}{{ tag }} <small class="muted">{{ n }}</small></a>{% endfor %}
+        </div>
+    {% endif %}
+{% endblock %}

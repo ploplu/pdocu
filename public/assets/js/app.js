@@ -1,0 +1,155 @@
+/* pdocu — UI helpers (no dependencies, CSP friendly: no inline handlers) */
+(function () {
+    'use strict';
+
+    // Confirmation for dangerous forms: <form data-confirm="Really?">
+    document.addEventListener('submit', function (e) {
+        var form = e.target;
+        var msg = form && form.getAttribute && form.getAttribute('data-confirm');
+        if (msg && !window.confirm(msg)) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+        }
+    }, true);
+
+    // Mobile navigation toggle
+    document.querySelectorAll('[data-toggle-nav]').forEach(function (b) {
+        b.addEventListener('click', function () { document.body.classList.toggle('nav-open'); });
+    });
+
+    // Tag chips: hidden input "tags" holds a comma separated list.
+    document.querySelectorAll('[data-chips]').forEach(function (box) {
+        var hidden = box.querySelector('input[type=hidden]');
+        var input = box.querySelector('.chip-input');
+        var tags = hidden.value.split(',').map(function (t) { return t.trim(); }).filter(Boolean);
+
+        function render() {
+            box.querySelectorAll('.chip').forEach(function (c) { c.remove(); });
+            tags.forEach(function (t, i) {
+                var chip = document.createElement('span');
+                chip.className = 'chip';
+                chip.appendChild(document.createTextNode(t));
+                var x = document.createElement('button');
+                x.type = 'button';
+                x.textContent = '×';
+                x.setAttribute('aria-label', 'remove ' + t);
+                x.addEventListener('click', function () { tags.splice(i, 1); render(); });
+                chip.appendChild(x);
+                box.insertBefore(chip, input);
+            });
+            hidden.value = tags.join(', ');
+        }
+        function add(v) {
+            v.split(/[,;]/).forEach(function (t) {
+                t = t.trim().toLowerCase().replace(/\s+/g, '-').slice(0, 50);
+                if (t && tags.indexOf(t) < 0) { tags.push(t); }
+            });
+            input.value = '';
+            render();
+        }
+        input.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter' || e.key === ',' || e.key === ';') {
+                e.preventDefault();
+                add(input.value);
+            } else if (e.key === 'Backspace' && input.value === '' && tags.length) {
+                tags.pop();
+                render();
+            }
+        });
+        input.addEventListener('blur', function () { if (input.value.trim()) { add(input.value); } });
+        var form = box.closest('form');
+        if (form) { form.addEventListener('submit', function () { if (input.value.trim()) { add(input.value); } }); }
+        box.addEventListener('click', function (e) { if (e.target === box) { input.focus(); } });
+        render();
+    });
+
+    // Repeatable table rows (role mappings)
+    document.addEventListener('click', function (e) {
+        var add = e.target.closest('[data-add-row]');
+        if (add) {
+            var prev = add.previousElementSibling;
+            var table = null;
+            while (prev && !table) {
+                table = prev.matches('table[data-repeat]') ? prev : prev.querySelector('table[data-repeat]');
+                prev = prev.previousElementSibling;
+            }
+            if (table) {
+                var rows = table.tBodies[0].rows;
+                var clone = rows[rows.length - 1].cloneNode(true);
+                clone.querySelectorAll('input').forEach(function (i) { i.value = ''; });
+                table.tBodies[0].appendChild(clone);
+                var first = clone.querySelector('input');
+                if (first) { first.focus(); }
+            }
+            return;
+        }
+        var rm = e.target.closest('[data-remove-row]');
+        if (rm) {
+            var tr = rm.closest('tr');
+            var body = tr.parentNode;
+            if (body.rows.length > 1) { tr.remove(); } else { tr.querySelectorAll('input').forEach(function (i) { i.value = ''; }); }
+        }
+    });
+
+    // Close dropdown menus when clicking elsewhere or pressing Escape.
+    function closeMenus(except) {
+        document.querySelectorAll('details.menu[open]').forEach(function (d) {
+            if (d !== except) { d.removeAttribute('open'); }
+        });
+    }
+    document.addEventListener('click', function (e) {
+        closeMenus(e.target.closest('details.menu'));
+    });
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') { closeMenus(null); document.body.classList.remove('nav-open'); }
+    });
+
+    // Appearance: auto / light / dark, remembered in a cookie (read by the server for the next page)
+    // and, for signed-in users, saved in their account so it follows them to every site.
+    function setScheme(pref) {
+        document.cookie = 'pdocu_scheme=' + pref + '; path=/; max-age=' + (pref === 'auto' ? 0 : 31536000) + '; SameSite=Lax'
+            + (location.protocol === 'https:' ? '; Secure' : '');
+        document.documentElement.setAttribute('data-scheme-pref', pref);
+        if (window.pdocuApplyScheme) { window.pdocuApplyScheme(); }
+        document.querySelectorAll('[data-scheme-set]').forEach(function (o) {
+            o.classList.toggle('active', o.getAttribute('data-scheme-set') === pref);
+        });
+        document.dispatchEvent(new CustomEvent('pdocu:scheme'));
+    }
+    document.querySelectorAll('[data-scheme-set]').forEach(function (b) {
+        b.addEventListener('click', function () {
+            var pref = b.getAttribute('data-scheme-set');
+            setScheme(pref);
+            closeMenus(null);
+            var menu = b.closest('[data-prefs-url]');
+            if (menu && window.fetch) {
+                var fd = new FormData();
+                fd.append('scheme', pref);
+                fetch(menu.getAttribute('data-prefs-url'), {
+                    method: 'POST', body: fd, credentials: 'same-origin',
+                    headers: { 'X-CSRF-Token': menu.getAttribute('data-csrf'), 'Accept': 'application/json' }
+                }).catch(function () { /* the cookie still applies on this browser */ });
+            }
+        });
+    });
+    // Account page: preview the light/dark choice right away (saved with the form).
+    document.querySelectorAll('input[name=scheme][type=radio]').forEach(function (r) {
+        r.addEventListener('change', function () { if (r.checked) { setScheme(r.value); } });
+    });
+
+    // Theme / appearance pickers: highlight the chosen card (per picker).
+    document.querySelectorAll('.theme-picker input[type=radio]').forEach(function (r) {
+        r.addEventListener('change', function () {
+            r.closest('.theme-picker').querySelectorAll('.theme-card').forEach(function (c) {
+                c.classList.toggle('selected', c.contains(r) && r.checked);
+            });
+        });
+    });
+    // Accent colour only applies when "custom accent" is ticked.
+    document.querySelectorAll('[data-accent-toggle]').forEach(function (cb) {
+        var input = document.getElementById(cb.getAttribute('data-accent-toggle'));
+        function sync() { if (input) { input.disabled = !cb.checked; } }
+        cb.addEventListener('change', sync);
+        sync();
+    });
+})();

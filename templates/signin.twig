@@ -1,0 +1,35 @@
+{% extends 'layout.twig' %}
+{% block title %}{{ t('login') }}{% endblock %}
+{% block content %}
+    <div class="auth-box">
+        <div class="card">
+            <div class="card-body">
+                <div class="auth-head">
+                    <span class="brand-mark">{{ icon('book') }}</span>
+                    <h1>{{ t('signin_title', {'app': app_name}) }}</h1>
+                </div>
+                {% if error %}<div class="flash flash-error" role="alert">{{ icon('alert') }}<div>{{ error }}</div></div>{% endif %}
+
+                <form method="post" action="{{ root_url('signin') }}" autocomplete="on">
+                    <input type="hidden" name="_csrf" value="{{ csrf }}">
+                    <input type="hidden" name="return" value="{{ return }}">
+                    <div class="form-grid" style="grid-template-columns:1fr">
+                        <label>{{ t('username') }}
+                            <input type="text" name="username" value="{{ username }}" required maxlength="64" autocomplete="username" autocapitalize="none" spellcheck="false" autofocus>
+                        </label>
+                        <label>{{ t('password') }}
+                            <input type="password" name="password" required maxlength="1024" autocomplete="current-password">
+                        </label>
+                    </div>
+                    <div class="form-actions"><button class="btn primary wide-btn" type="submit">{{ icon('login') }} {{ t('login') }}</button></div>
+                </form>
+
+                {% if windows_enabled %}
+                    <div class="auth-sep"><span>{{ t('or') }}</span></div>
+                    <a class="btn wide-btn" href="{{ root_url('login/') }}?return={{ return|url_encode }}">{{ icon('shield') }} {{ t('signin_windows') }}</a>
+                {% endif %}
+            </div>
+        </div>
+        <p class="hint" style="text-align:center">{{ t('signin_help') }}</p>
+    </div>
+{% endblock %}

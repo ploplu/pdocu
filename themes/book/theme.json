@@ -1,0 +1,8 @@
+{
+    "name": "Book",
+    "description": "Serif typography, a narrow centred reading column and warm paper colours. Made for long articles.",
+    "author": "pdocu",
+    "version": "1.0",
+    "scheme": "auto",
+    "preview": ["#fbf8f1", "#f3eee2", "#9a3412", "#2b2620"]
+}

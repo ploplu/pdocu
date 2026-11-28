@@ -1,0 +1,10 @@
+{% extends 'layout.twig' %}
+{% block title %}{{ suggested_title }}{% endblock %}
+{% block content %}
+    <div class="error-page">
+        <div class="code">{{ icon('file') }}</div>
+        <h1>{{ t('page_missing') }}</h1>
+        <p class="muted">{{ t('page_missing_text', {'path': path}) }}</p>
+        <p><a class="btn primary" href="{{ url('edit/' ~ path) }}?title={{ suggested_title|url_encode }}">{{ icon('plus') }} {{ t('create_page') }}</a></p>
+    </div>
+{% endblock %}

@@ -1,0 +1,276 @@
+<?php
+declare(strict_types=1);
+
+namespace Pdocu;
+
+use DI\ContainerBuilder;
+use Pdocu\Auth\Acl;
+use Pdocu\Auth\LdapGroupProvider;
+use Pdocu\Auth\LocalUserStore;
+use Pdocu\Auth\LoginThrottle;
+use Pdocu\Controller\UsersController;
+use Pdocu\Auth\RoleConfig;
+use Pdocu\Auth\RoleResolver;
+use Pdocu\Auth\UserResolver;
+use Pdocu\Content\MediaStore;
+use Pdocu\Content\PageRepository;
+use Pdocu\Content\TreeBuilder;
+use Pdocu\Controller\AdminController;
+use Pdocu\Controller\AuthController;
+use Pdocu\Controller\EditController;
+use Pdocu\Controller\ExportController;
+use Pdocu\Controller\HistoryController;
+use Pdocu\Controller\MediaController;
+use Pdocu\Controller\PageController;
+use Pdocu\Controller\SearchController;
+use Pdocu\Controller\SettingsController;
+use Pdocu\Controller\SitesController;
+use Pdocu\Export\HtmlExporter;
+use Pdocu\Export\PdfExporter;
+use Pdocu\Export\PdfLayoutStore;
+use Pdocu\History\HistoryStore;
+use Pdocu\Http\AuthMiddleware;
+use Pdocu\Http\CsrfMiddleware;
+use Pdocu\Http\ErrorRenderer;
+use Pdocu\Http\SecurityMiddleware;
+use Pdocu\Http\SessionMiddleware;
+use Pdocu\Http\TwigExtension;
+use Pdocu\Http\View;
+use Pdocu\I18n\Translator;
+use Pdocu\Lock\LockManager;
+use Pdocu\Render\MarkdownRenderer;
+use Pdocu\Render\WebLinkResolver;
+use Pdocu\Search\SearchIndex;
+use Pdocu\Settings\Settings;
+use Pdocu\Site\SiteContext;
+use Pdocu\Site\SiteMiddleware;
+use Pdocu\Site\SiteRegistry;
+use Pdocu\Site\SiteServices;
+use Pdocu\Util\AuditLog;
+use Psr\Container\ContainerInterface as C;
+use Slim\App as SlimApp;
+use Slim\Factory\AppFactory;
+use Slim\Routing\RouteCollectorProxy;
+use Slim\Views\Twig;
+use Pdocu\Theme\ThemeRegistry;
+use Pdocu\Auth\UserPreferences;
+use Pdocu\Controller\ThemeController;
+
+final class App
+{
+    /** Loads config/config.php and merges config/config.local.php (if present). */
+    public static function loadConfig(string $root): array
+    {
+        $root = \Pdocu\Util\Paths::norm($root);
+        $config = require $root . '/config/config.php';
+        $local = $root . '/config/config.local.php';
+        if (is_file($local)) {
+            $config = array_replace_recursive($config, require $local);
+        }
+        // __DIR__ has backslashes on Windows: one spelling ("/") for every *_dir / *_file path
+        return \Pdocu\Util\Paths::normConfig($config);
+    }
+
+    /** Detects the URL prefix when installed in a sub folder (e.g. IIS application "/docs"). */
+    public static function detectBasePath(array $server): string
+    {
+        $script = str_replace('\\', '/', (string)($server['SCRIPT_NAME'] ?? ''));
+        // PHP's built-in server reports the requested URL (e.g. "/theme/x/theme.css") as
+        // SCRIPT_NAME when it contains a dot: only a front controller tells the base path.
+        if (!str_ends_with(strtolower($script), '.php')) {
+            return '';
+        }
+        // dirname() returns "\" on Windows for "/index.php", so normalize again.
+        $dir = rtrim(str_replace('\\', '/', dirname($script)), '/.');
+        return $dir === '' || $dir === '/' ? '' : $dir;
+    }
+
+    public static function create(string $root, ?array $config = null): SlimApp
+    {
+        $root = \Pdocu\Util\Paths::norm($root);
+        $config = $config === null ? self::loadConfig($root) : \Pdocu\Util\Paths::normConfig($config);
+        $basePath = $config['base_path'] ?? null;
+        $basePath = is_string($basePath) ? rtrim($basePath, '/') : self::detectBasePath($_SERVER);
+        $data = rtrim((string)$config['data_dir'], '/\\');
+
+        // Site dependent services are created lazily, i.e. after SiteMiddleware has
+        // selected the site for this request.
+        $site = static fn(C $c) => $c->get(SiteContext::class)->site();
+        $link = static fn(C $c): string => $c->get(SiteContext::class)->linkBase();
+
+        $builder = new ContainerBuilder();
+        $builder->addDefinitions([
+            'config' => $config,
+            SiteRegistry::class => fn() => new SiteRegistry((string)($config['sites_file'] ?? $root . '/config/sites.xml')),
+            SiteContext::class => fn(C $c) => new SiteContext($c->get(SiteRegistry::class), $basePath),
+            SiteServices::class => fn() => new SiteServices($data, $config),
+            Settings::class => fn() => new Settings((string)($config['settings_file'] ?? $root . '/config/settings.json'), $config),
+            AuditLog::class => fn() => new AuditLog($data . '/audit.log'),
+            PdfLayoutStore::class => fn() => new PdfLayoutStore(
+                (string)($config['pdf_layouts_file'] ?? $root . '/config/pdf-layouts.xml'), $data . '/pdf'),
+
+            PageRepository::class => fn(C $c) => $c->get(SiteServices::class)->repo($site($c)),
+            HistoryStore::class => fn(C $c) => $c->get(SiteServices::class)->history($site($c)),
+            LockManager::class => fn(C $c) => $c->get(SiteServices::class)->locks($site($c)),
+            SearchIndex::class => fn(C $c) => $c->get(SiteServices::class)->index($site($c)),
+            Acl::class => fn(C $c) => $c->get(SiteServices::class)->acl($site($c)),
+            MediaStore::class => fn(C $c) => new MediaStore($c->get(PageRepository::class),
+                (int)($config['upload_max_bytes'] ?? 10 * 1024 * 1024), (bool)($config['allow_svg'] ?? false),
+                (int)($config['attachments']['max_bytes'] ?? 20 * 1024 * 1024),
+                // enabled = false → no allowed types → attachments switched off
+                !($config['attachments']['enabled'] ?? true) ? []
+                    : (isset($config['attachments']['types']) ? (array)$config['attachments']['types'] : null)),
+            Translator::class => fn() => new Translator($root . '/lang', $config['languages'] ?? ['en'], $config['default_lang'] ?? 'en'),
+            MarkdownRenderer::class => fn() => new MarkdownRenderer(),
+            WebLinkResolver::class => fn(C $c) => new WebLinkResolver($link($c)),
+            UserResolver::class => fn() => new UserResolver($config['auth'] ?? []),
+            RoleResolver::class => fn() => new RoleResolver(
+                RoleConfig::load($config['roles_file']),
+                !empty($config['ldap']['enabled']) ? new LdapGroupProvider($config['ldap']) : null
+            ),
+            TreeBuilder::class => fn(C $c) => new TreeBuilder($c->get(PageRepository::class), $c->get(Acl::class)),
+            Twig::class => function (C $c) use ($root, $config, $data) {
+                $twig = Twig::create($root . '/templates', [
+                    'cache' => !empty($config['debug']) ? false : $data . '/cache/twig',
+                    // recompile when a template file is newer than its cache (after an update)
+                    'auto_reload' => true,
+                    'autoescape' => 'html',
+                    'strict_variables' => false,
+                ]);
+                // "@base/…" = the original templates, so theme templates can extend them
+                $twig->getLoader()->setPaths([$root . '/templates'], 'base');
+                $twig->addExtension(new TwigExtension($c->get(SiteContext::class), $c->get(Translator::class)));
+                return $twig;
+            },
+            View::class => fn(C $c) => new View($c->get(Twig::class), $c, $c->get(SiteContext::class),
+                $c->get(RoleResolver::class), $c->get(Translator::class), $config),
+            HtmlExporter::class => fn(C $c) => new HtmlExporter($c->get(PageRepository::class), $c->get(MarkdownRenderer::class), $c->get(Translator::class)),
+            PdfExporter::class => fn(C $c) => new PdfExporter($c->get(PageRepository::class), $c->get(MarkdownRenderer::class),
+                $c->get(PdfLayoutStore::class), $data . '/cache/dompdf', $c->get(Translator::class)),
+
+            PageController::class => fn(C $c) => new PageController($link($c), $c->get(PageRepository::class), $c->get(Acl::class),
+                $c->get(View::class), $c->get(MarkdownRenderer::class), $c->get(WebLinkResolver::class), $c->get(LockManager::class),
+                $c->get(SearchIndex::class), $c->get(Translator::class), $c->get(PdfLayoutStore::class)),
+            EditController::class => fn(C $c) => new EditController($link($c), $c->get(PageRepository::class), $c->get(Acl::class),
+                $c->get(View::class), $c->get(WebLinkResolver::class), $c->get(LockManager::class), $c->get(HistoryStore::class),
+                $c->get(SearchIndex::class), $c->get(Translator::class), (int)($config['lock_ttl'] ?? 900), $c->get(MediaStore::class)),
+            MediaController::class => fn(C $c) => new MediaController($link($c), $c->get(PageRepository::class), $c->get(MediaStore::class),
+                $c->get(Acl::class), $c->get(WebLinkResolver::class), $c->get(Translator::class)),
+            HistoryController::class => fn(C $c) => new HistoryController($link($c), $c->get(PageRepository::class), $c->get(HistoryStore::class),
+                $c->get(Acl::class), $c->get(View::class), $c->get(MarkdownRenderer::class), $c->get(WebLinkResolver::class),
+                $c->get(SearchIndex::class), $c->get(LockManager::class), $c->get(Translator::class)),
+            SearchController::class => fn(C $c) => new SearchController($link($c), $c->get(SiteContext::class),
+                $c->get(SiteServices::class), $c->get(RoleResolver::class), $c->get(View::class)),
+            ExportController::class => fn(C $c) => new ExportController($link($c), $c->get(PageRepository::class), $c->get(Acl::class),
+                $c->get(HtmlExporter::class), $c->get(PdfExporter::class), $c->get(PdfLayoutStore::class),
+                $c->get(Settings::class), $c->get(SiteContext::class)),
+            AdminController::class => fn(C $c) => new AdminController($link($c), $config['roles_file'], $c->get(PageRepository::class),
+                $c->get(Acl::class), $c->get(View::class), $c->get(SearchIndex::class), $c->get(LockManager::class),
+                $c->get(HistoryStore::class), $c->get(Translator::class), $config),
+            LocalUserStore::class => fn() => new LocalUserStore($data . '/auth/users.json', (array)($config['local_users'] ?? [])),
+            LoginThrottle::class => fn() => new LoginThrottle($data . '/auth/throttle.json',
+                (int)($config['local_users']['max_attempts'] ?? 5), (int)($config['local_users']['lockout_seconds'] ?? 900)),
+            AuthController::class => fn(C $c) => new AuthController($basePath, $c->get(UserResolver::class), $c->get(Translator::class),
+                $c->get(View::class), $c->get(LocalUserStore::class), $c->get(LoginThrottle::class), $config,
+                $c->get(UserPreferences::class), $c->get(ThemeRegistry::class), $c->get(Settings::class)),
+            UserPreferences::class => fn() => new UserPreferences($data . '/auth/preferences.json'),
+            UsersController::class => fn(C $c) => new UsersController($c->get(SiteContext::class), $c->get(LocalUserStore::class),
+                $c->get(View::class), $c->get(Translator::class), $config, $c->get(UserPreferences::class)),
+            SitesController::class => fn(C $c) => new SitesController($c->get(SiteContext::class), $c->get(View::class),
+                $c->get(Translator::class), $data, $c->get(PdfLayoutStore::class), $c->get(ThemeRegistry::class),
+                $root, $config),
+            SettingsController::class => fn(C $c) => new SettingsController($c->get(SiteContext::class), $c->get(Settings::class),
+                $c->get(PdfLayoutStore::class), $c->get(PdfExporter::class), $c->get(View::class), $c->get(Translator::class),
+                $c->get(AuditLog::class), $c->get(ThemeRegistry::class)),
+            ThemeRegistry::class => fn() => new ThemeRegistry((string)($config['themes_dir'] ?? $root . '/themes')),
+            ThemeController::class => fn(C $c) => new ThemeController($c->get(ThemeRegistry::class)),
+        ]);
+        $container = $builder->build();
+        AuditLog::setDefault($container->get(AuditLog::class));
+
+        AppFactory::setContainer($container);
+        $app = AppFactory::create();
+        $app->setBasePath($basePath);
+
+        self::routes($app);
+
+        // Middleware runs bottom-up: Security → Session → Site → Auth → CSRF → routing
+        $app->addBodyParsingMiddleware();
+        $app->addRoutingMiddleware();
+        $app->add(new CsrfMiddleware());
+        $app->add(new AuthMiddleware($container));
+        $app->add(new SiteMiddleware($container->get(SiteContext::class), $app->getResponseFactory()));
+        $session = (array)($config['session'] ?? []);
+        $app->add(new SessionMiddleware($basePath,
+            isset($config['session_dir']) ? (string)$config['session_dir'] : null,
+            array_key_exists('session_domain', $config) ? ($config['session_domain'] === null || $config['session_domain'] === false ? null : (string)$config['session_domain']) : 'auto',
+            (int)($session['idle_timeout'] ?? 28800),
+            (int)($session['absolute_timeout'] ?? 86400),
+            $container->get(SiteRegistry::class)->concreteHosts()));
+
+        $errors = $app->addErrorMiddleware(!empty($config['debug']), true, true);
+        $errors->setDefaultErrorHandler(new ErrorRenderer($app, $container, !empty($config['debug'])));
+        $app->add(new SecurityMiddleware((array)($config['security'] ?? []), $container->get(SiteRegistry::class),
+            $app->getResponseFactory()));
+
+        return $app;
+    }
+
+    private static function routes(SlimApp $app): void
+    {
+        $app->get('/', [PageController::class, 'home']);
+        $app->get('/p/{path:.+}', [PageController::class, 'show']);
+        $app->post('/new', [PageController::class, 'create']);
+        $app->post('/folder[/{path:.*}]', [PageController::class, 'folderSettings']);
+        $app->post('/delete/{path:.+}', [PageController::class, 'delete']);
+
+        $app->get('/edit[/{path:.*}]', [EditController::class, 'form']);
+        $app->post('/edit[/{path:.*}]', [EditController::class, 'save']);
+        $app->post('/api/lock[/{path:.*}]', [EditController::class, 'renewLock']);
+        $app->post('/api/unlock[/{path:.*}]', [EditController::class, 'releaseLock']);
+
+        $app->post('/api/media', [MediaController::class, 'upload']);
+        $app->get('/media/{path:.+}', [MediaController::class, 'serve']);
+
+        $app->get('/history[/{path:.*}]', [HistoryController::class, 'index']);
+        $app->post('/restore[/{path:.*}]', [HistoryController::class, 'restore']);
+
+        $app->get('/search', [SearchController::class, 'search']);
+        $app->get('/export/{format:html|pdf}[/{path:.*}]', [ExportController::class, 'export']);
+
+        $app->get('/signin', [AuthController::class, 'signinForm']);
+        $app->post('/signin', [AuthController::class, 'signin']);
+        $app->get('/account', [AuthController::class, 'account']);
+        $app->post('/account', [AuthController::class, 'saveAccount']);
+        $app->post('/account/preferences', [AuthController::class, 'savePreferences']);
+        $app->get('/login', [AuthController::class, 'login']);
+        $app->get('/login/', [AuthController::class, 'login']);
+        $app->post('/logout', [AuthController::class, 'logout']);
+
+        $app->get('/start', [SitesController::class, 'start']);
+        $app->get('/theme/{id}/{file:.+}', [ThemeController::class, 'asset']);
+
+        $app->group('/admin', function (RouteCollectorProxy $g) {
+            $g->get('/sites', [SitesController::class, 'index']);
+            $g->get('/sites/edit', [SitesController::class, 'form']);
+            $g->post('/sites/save', [SitesController::class, 'save']);
+            $g->post('/sites/remove', [SitesController::class, 'remove']);
+            $g->get('/users', [UsersController::class, 'index']);
+            $g->get('/users/edit', [UsersController::class, 'form']);
+            $g->post('/users/save', [UsersController::class, 'save']);
+            $g->post('/users/delete', [UsersController::class, 'delete']);
+            $g->get('/settings', [SettingsController::class, 'settings']);
+            $g->post('/settings', [SettingsController::class, 'saveSettings']);
+            $g->get('/pdf', [SettingsController::class, 'layouts']);
+            $g->get('/pdf/edit', [SettingsController::class, 'editLayout']);
+            $g->post('/pdf/save', [SettingsController::class, 'saveLayout']);
+            $g->post('/pdf/remove', [SettingsController::class, 'removeLayout']);
+            $g->get('/pdf/preview', [SettingsController::class, 'preview']);
+            $g->get('', [AdminController::class, 'index']);
+            $g->get('/roles', [AdminController::class, 'roles']);
+            $g->post('/roles', [AdminController::class, 'saveRoles']);
+            $g->post('/reindex', [AdminController::class, 'reindex']);
+            $g->post('/unlock', [AdminController::class, 'unlock']);
+        });
+    }
+}

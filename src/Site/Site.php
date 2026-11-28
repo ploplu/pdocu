@@ -1,0 +1,56 @@
+<?php
+declare(strict_types=1);
+
+namespace Pdocu\Site;
+
+use Pdocu\Auth\Role;
+use Pdocu\Auth\RoleConfig;
+
+/**
+ * A site is an independent documentation space (project, product, software …)
+ * with its own content tree, history, search index, locks and optional role mapping.
+ */
+final class Site
+{
+    /** @var list<string> host names / patterns ("erp.docs.example.com", "erp.*") */
+    public array $hosts = [];
+    public string $title = '';
+    public string $description = '';
+    /** default UI language for this site ('' = global default) */
+    public string $lang = '';
+    /** minimum role to see the site at all / to edit anything in it */
+    public string $readRole = Role::PUBLIC;
+    public string $editRole = Role::EDITOR;
+    /** site specific user/group → role mappings (added to the global roles.xml) */
+    public RoleConfig $roles;
+    /** storage directory relative to data_dir; null = "sites/<id>" */
+    public ?string $dir = null;
+    public int $order = 100;
+    /** default PDF layout id for exports ('' = global default layout) */
+    public string $pdfLayout = '';
+    /** theme id ('' = global theme from Admin → Settings) */
+    public string $theme = '';
+
+    public function __construct(public readonly string $id)
+    {
+        $this->roles = new RoleConfig();
+        $this->roles->default = '';
+        $this->roles->anonymous = '';
+    }
+
+    public function title(): string
+    {
+        return $this->title !== '' ? $this->title : $this->id;
+    }
+
+    public function dataDir(string $dataRoot): string
+    {
+        $rel = $this->dir ?? 'sites/' . $this->id;
+        return rtrim($dataRoot, '/\\') . ($rel === '' ? '' : '/' . trim($rel, '/\\'));
+    }
+
+    public function hasRoleMappings(): bool
+    {
+        return $this->roles->users !== [] || $this->roles->groups !== [] || $this->roles->default !== '' || $this->roles->anonymous !== '';
+    }
+}

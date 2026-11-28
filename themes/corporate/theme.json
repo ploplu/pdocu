@@ -1,0 +1,8 @@
+{
+    "name": "Corporate",
+    "description": "Coloured header bar, square corners and a full-width footer. Good for intranets.",
+    "author": "pdocu",
+    "version": "1.0",
+    "scheme": "auto",
+    "preview": ["#ffffff", "#eef2f6", "#0f4c81", "#1d2733"]
+}

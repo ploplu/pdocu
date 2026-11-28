@@ -1,0 +1,7 @@
+{# expects: d (Descriptor) #}
+<div class="page-meta">
+    <span title="{{ t('revision') }} {{ d.revision }}">{{ icon('layers') }} v{{ d.versionLabel() }} · {{ t('rev_short') }} {{ d.revision }}</span>
+    {% if d.status != 'published' %}<span class="badge badge-{{ d.status }}">{{ t('status_' ~ d.status) }}</span>{% endif %}
+    {% if d.modifiedAt %}<span>{{ icon('clock') }} {{ t('modified_by', {'user': d.modifiedBy, 'date': d.modifiedAt|iso_date}) }}</span>{% endif %}
+    {% for tag in d.tags %}<a class="tag" href="{{ url('search') }}?q=tag:{{ tag|url_encode }}">{{ icon('tag') }}{{ tag }}</a>{% endfor %}
+</div>

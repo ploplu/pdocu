@@ -1,0 +1,88 @@
+<?php
+declare(strict_types=1);
+
+namespace Pdocu\Http;
+
+use Pdocu\Auth\RoleResolver;
+use Pdocu\Auth\UserResolver;
+use Pdocu\I18n\Translator;
+use Pdocu\Site\SiteContext;
+use Psr\Container\ContainerInterface;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Server\MiddlewareInterface;
+use Psr\Http\Server\RequestHandlerInterface;
+
+/**
+ * Resolves the current user + role (for the active site) and the UI language.
+ * The user is available as request attribute "user".
+ * Services are fetched lazily because they depend on the site chosen before.
+ */
+final class AuthMiddleware implements MiddlewareInterface
+{
+    public function __construct(private readonly ContainerInterface $c)
+    {
+    }
+
+    public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
+    {
+        /** @var SiteContext $ctx */
+        $ctx = $this->c->get(SiteContext::class);
+        /** @var RoleResolver $roles */
+        $roles = $this->c->get(RoleResolver::class);
+        /** @var Translator $translator */
+        $translator = $this->c->get(Translator::class);
+
+        $user = $this->c->get(UserResolver::class)->resolve($request);
+        if ($user->isLocal()) {
+            $account = $this->c->get(\Pdocu\Auth\LocalUserStore::class)->get($user->name);
+            // account deleted / disabled / password changed elsewhere → end this session
+            if ($account === null || !$account->active
+                || !hash_equals($account->sessionVersion(), (string)($_SESSION['pdocu_local_ver'] ?? ''))) {
+                unset($_SESSION['pdocu_local'], $_SESSION['pdocu_local_ver']);
+                session_regenerate_id(true);
+                $user = \Pdocu\Auth\User::anonymous();
+            } else {
+                $user->localRole = $account->role;
+                $user->displayName = $account->displayName;
+                if ($account->mustChange && !$this->allowedDuringPasswordChange($request, $ctx->basePath())) {
+                    return (new \Slim\Psr7\Factory\ResponseFactory())->createResponse(303)
+                        ->withHeader('Location', $ctx->basePath() . '/account');
+                }
+            }
+        }
+        $user->globalRole = $roles->roleFor($user);
+        $user->role = $ctx->isResolved() ? $roles->roleFor($user, $ctx->site()) : $user->globalRole;
+
+        // Language: ?lang= → account (signed in) → session → site default → Accept-Language → config default
+        $prefs = $this->c->get(\Pdocu\Auth\UserPreferences::class);
+        $mine = $prefs->get($user, 'lang');
+        $mine = in_array($mine, $translator->languages(), true) ? $mine : null;
+        $lang = $request->getQueryParams()['lang'] ?? null;
+        if (is_string($lang) && in_array($lang, $translator->languages(), true)) {
+            $_SESSION['pdocu_lang'] = $lang;
+            // the language menu also updates a signed-in user's saved language
+            if ($user->isAuthenticated() && $mine !== null && $mine !== $lang) {
+                $prefs->set($user, ['lang' => $lang]);
+                $mine = $lang;
+            }
+        }
+        $lang = $mine
+            ?? $_SESSION['pdocu_lang']
+            ?? ($ctx->isResolved() && $ctx->site()->lang !== '' ? $ctx->site()->lang : null)
+            ?? $translator->negotiate($request->getHeaderLine('Accept-Language'));
+        if (is_string($lang)) {
+            $translator->setLang($lang);
+        }
+
+        return $handler->handle($request->withAttribute('user', $user));
+    }
+
+    /** While a password change is required only the account page and sign-out are reachable. */
+    private function allowedDuringPasswordChange(ServerRequestInterface $request, string $base): bool
+    {
+        $path = $request->getUri()->getPath();
+        $rel = $base !== '' && str_starts_with($path, $base) ? substr($path, strlen($base)) : $path;
+        return in_array($rel, ['/account', '/logout'], true);
+    }
+}

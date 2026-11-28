@@ -1,0 +1,140 @@
+{% extends 'layout.twig' %}
+{% block title %}{{ t('edit') }}: {{ d.title }}{% endblock %}
+{% block head %}
+    <link rel="stylesheet" href="{{ asset('vendor/toastui/toastui-editor.css') }}">
+    <link rel="stylesheet" href="{{ asset('vendor/toastui/toastui-editor-dark.css') }}">
+{% endblock %}
+{% block content %}
+    <div class="page-header">
+        <div>
+            <h1>{{ is_new ? t('new_page') : t('edit') }}</h1>
+            <div class="page-meta"><span>{{ icon('file') }} <code>/{{ path }}</code></span>{% if not is_new %}<span>{{ icon('layers') }} {{ t('rev_short') }} {{ d.revision }} → {{ d.revision + 1 }}</span>{% endif %}</div>
+        </div>
+    </div>
+
+    {% if error %}<div class="flash flash-error">{{ icon('alert') }}<div>{{ error }}</div></div>{% endif %}
+    {% if foreign_lock %}
+        <div class="flash flash-warning">{{ icon('lock') }}
+            <div>{{ t('locked_by', {'user': foreign_lock.user, 'until': foreign_lock.expires|date('H:i')}) }}
+                {% if can_break_lock %}<a class="btn small" href="?force=1">{{ t('break_lock') }}</a>{% endif %}
+                <a class="btn small" href="{{ page_url(cancel_path) }}">{{ t('cancel') }}</a></div>
+        </div>
+    {% endif %}
+    <div id="lock-lost" class="flash flash-warning" hidden></div>
+
+    <form id="edit-form" method="post" action="{{ url('edit/' ~ path) }}">
+        <input type="hidden" name="_csrf" value="{{ csrf }}">
+        <input type="hidden" name="base_modified" value="{{ base_modified }}">
+
+        <div class="card editor-meta">
+            <div class="card-body form-grid">
+                <label class="wide">{{ t('title') }}
+                    <input type="text" name="title" value="{{ d.title }}" required maxlength="200">
+                </label>
+                <label class="wide">{{ t('tags') }}
+                    <div class="chips" data-chips>
+                        <input type="hidden" name="tags" value="{{ d.tags|join(', ') }}">
+                        <input type="text" class="chip-input" placeholder="{{ t('tags_hint') }}" maxlength="50">
+                    </div>
+                </label>
+                <label>{{ t('version') }}
+                    <span class="version-input">
+                        <input type="number" name="major" min="0" max="9999" value="{{ d.major }}" aria-label="major"> .
+                        <input type="number" name="minor" min="0" max="9999" value="{{ d.minor }}" aria-label="minor">
+                    </span>
+                </label>
+                <label>{{ t('status') }}
+                    <select name="status">
+                        {% for s in statuses %}<option value="{{ s }}" {{ d.status == s ? 'selected' }}>{{ t('status_' ~ s) }}</option>{% endfor %}
+                    </select>
+                </label>
+                {% if can_set_acl %}
+                    <label>{{ t('min_read_role') }}
+                        <select name="acl_read">
+                            <option value="">{{ t('inherit') }}</option>
+                            {% for r in roles %}<option value="{{ r }}" {{ d.aclRead == r ? 'selected' }}>{{ t('role_' ~ r) }}</option>{% endfor %}
+                        </select>
+                    </label>
+                    <label>{{ t('min_edit_role') }}
+                        <select name="acl_edit">
+                            <option value="">{{ t('inherit') }}</option>
+                            {% for r in roles %}<option value="{{ r }}" {{ d.aclEdit == r ? 'selected' }}>{{ t('role_' ~ r) }}</option>{% endfor %}
+                        </select>
+                    </label>
+                {% endif %}
+            </div>
+        </div>
+
+        <textarea id="content" name="content" hidden>{{ markdown }}</textarea>
+        <div id="editor"
+             data-upload-url="{{ url('api/media') }}"
+             data-lock-url="{{ url('api/lock/' ~ path) }}"
+             data-unlock-url="{{ url('api/unlock/' ~ path) }}"
+             data-renew="{{ lock_renew_seconds }}"
+             data-page="{{ path }}"
+             data-csrf="{{ csrf }}"
+             data-lang="{{ lang }}"
+             data-readonly="{{ foreign_lock ? '1' : '0' }}"
+             data-msg-upload-failed="{{ t('upload_failed') }}"
+             data-msg-lock-lost="{{ t('lock_lost') }}"
+             data-msg-unsaved="{{ t('unsaved_changes') }}"
+             data-msg-uploading="{{ t('uploading') }}"></div>
+        <p class="hint">{{ icon('info') }} {{ t('editor_hint') }}</p>
+
+        {# Attachments: uploaded right away into the folder's _media/, listed on the page when saved #}
+        <div class="card att-editor" id="attachments"
+             data-max="{{ attachment_max }}"
+             data-types="{{ attachment_types|join(',') }}"
+             data-msg-too-large="{{ t('attachment_too_large', {'max': attachment_max|filesize}) }}"
+             data-msg-type="{{ t('attachment_type_not_allowed') }}"
+             data-msg-insert="{{ t('attachment_insert') }}"
+             data-msg-remove="{{ t('remove') }}"
+             data-msg-undo="{{ t('attachment_undo') }}">
+            <input type="hidden" name="att_present" value="1">
+            <template data-icon="data-att-insert">{{ icon('external') }}</template>
+            <template data-icon="data-att-remove">{{ icon('trash') }}</template>
+            <div class="card-head"><h3>{{ icon('paperclip') }} {{ t('attachments') }} <span class="count" data-att-count>{{ attachments|length }}</span></h3></div>
+            <div class="card-body">
+                <ul class="attachment-list" data-att-list{% if not attachments|length %} hidden{% endif %}>
+                    {% for a in attachments %}
+                        <li data-att-row data-url="{{ a.url }}">
+                            <span class="att-type att-{{ a.ext }}" aria-hidden="true">{{ a.ext|upper|slice(0, 4) }}</span>
+                            <input type="hidden" name="att_file[]" value="{{ a.file }}">
+                            <span class="att-main">
+                                <input type="text" name="att_name[]" value="{{ a.name }}" maxlength="200" aria-label="{{ t('attachment_name') }}">
+                                <span class="att-meta">{{ a.file }} · {{ a.size|filesize }}{% if a.by %} · {{ a.by }}{% endif %}</span>
+                            </span>
+                            <span class="att-row-actions">
+                                <button type="button" class="btn small" data-att-insert title="{{ t('attachment_insert') }}">{{ icon('external') }}</button>
+                                <button type="button" class="btn small" data-att-remove title="{{ t('remove') }}">{{ icon('trash') }}</button>
+                            </span>
+                        </li>
+                    {% endfor %}
+                </ul>
+                {% if attachments_enabled %}
+                    <label class="att-drop" data-att-drop>
+                        {{ icon('plus') }}
+                        <span><strong>{{ t('attachment_add') }}</strong> · {{ t('attachment_drop') }}<br>
+                            <small>{{ t('attachment_limits', {'max': attachment_max|filesize}) }}</small></span>
+                        <input type="file" multiple data-att-input>
+                    </label>
+                    <p class="hint">{{ t('attachment_hint') }}</p>
+                {% else %}
+                    <p class="hint">{{ t('attachments_disabled') }}</p>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="save-bar">
+            <input type="text" name="comment" placeholder="{{ t('change_comment') }}" maxlength="500">
+            <button class="btn primary" type="submit" {{ foreign_lock ? 'disabled' }}>{{ icon('save') }} {{ t('save') }}</button>
+            <a class="btn" href="{{ page_url(cancel_path) }}">{{ t('cancel') }}</a>
+        </div>
+    </form>
+{% endblock %}
+{% block scripts %}
+    <script src="{{ asset('vendor/toastui/toastui-editor-all.min.js') }}"></script>
+    {% if lang == 'de' %}<script src="{{ asset('vendor/toastui/i18n/de-de.js') }}"></script>{% endif %}
+    {% if lang == 'fr' %}<script src="{{ asset('vendor/toastui/i18n/fr-fr.js') }}"></script>{% endif %}
+    <script src="{{ asset('js/editor.js') }}"></script>
+{% endblock %}

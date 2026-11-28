@@ -1,0 +1,11 @@
+{# Corporate theme: only the footer differs from the base layout. #}
+{% extends '@base/layout.twig' %}
+
+{% block footer %}{% endblock %}
+
+{% block after_shell %}
+    <footer class="corp-footer">
+        <span><strong>{{ app_name }}</strong>{% if site %} · {{ site.title() }}{% endif %}{% if tagline %} — {{ tagline }}{% endif %}</span>
+        <span>{{ footer_text ?: '© ' ~ 'now'|date('Y') ~ ' ' ~ app_name }}</span>
+    </footer>
+{% endblock %}

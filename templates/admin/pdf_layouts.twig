@@ -1,0 +1,35 @@
+{% extends 'layout.twig' %}
+{% block title %}{{ t('pdf_layouts') }}{% endblock %}
+{% block content %}
+    <h1>{{ t('admin') }}</h1>
+    {% include 'admin/_nav.twig' with {'active': 'pdf'} %}
+    <div class="card">
+        <div class="card-head">
+            <h3>{{ icon('printer') }} {{ t('pdf_layouts') }}</h3>
+            <a class="btn primary small" href="{{ root_url('admin/pdf/edit') }}">{{ icon('plus') }} {{ t('new_layout') }}</a>
+        </div>
+        <div class="card-body hint">{{ t('pdf_layouts_help') }}</div>
+        <table class="table">
+            <thead><tr><th>{{ t('title') }}</th><th>{{ t('page_setup') }}</th><th>{{ t('options') }}</th><th></th></tr></thead>
+            {% for l in layouts %}
+                <tr>
+                    <td><strong>{{ l.label() }}</strong> {% if l.id == default_id %}<span class="badge badge-accent">{{ t('default') }}</span>{% endif %}<br><small class="muted"><code>{{ l.id }}</code></small></td>
+                    <td class="small">{{ l.paper }} · {{ t(l.orientation) }}<br>{{ l.marginTop }}/{{ l.marginRight }}/{{ l.marginBottom }}/{{ l.marginLeft }} mm</td>
+                    <td class="small">{% if l.cover %}<span class="badge">{{ t('cover_page') }}</span>{% endif %} {% if l.toc %}<span class="badge">{{ t('toc') }}</span>{% endif %} {% if l.logo %}<span class="badge">{{ t('logo') }}</span>{% endif %}</td>
+                    <td class="nowrap">
+                        <a class="btn small" href="{{ root_url('admin/pdf/preview') }}?id={{ l.id|url_encode }}" target="_blank" rel="noopener">{{ icon('eye') }} {{ t('preview') }}</a>
+                        <a class="btn small" href="{{ root_url('admin/pdf/edit') }}?id={{ l.id|url_encode }}">{{ icon('edit') }} {{ t('edit') }}</a>
+                        <a class="btn small" href="{{ root_url('admin/pdf/edit') }}?copy={{ l.id|url_encode }}" title="{{ t('duplicate') }}">{{ icon('copy') }}</a>
+                        {% if layouts|length > 1 %}
+                            <form method="post" action="{{ root_url('admin/pdf/remove') }}" class="inline" data-confirm="{{ t('confirm_delete_layout') }}">
+                                <input type="hidden" name="_csrf" value="{{ csrf }}">
+                                <input type="hidden" name="id" value="{{ l.id }}">
+                                <button class="btn small danger" type="submit" title="{{ t('delete') }}">{{ icon('trash') }}</button>
+                            </form>
+                        {% endif %}
+                    </td>
+                </tr>
+            {% endfor %}
+        </table>
+    </div>
+{% endblock %}

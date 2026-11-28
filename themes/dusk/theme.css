@@ -1,0 +1,43 @@
+/*
+ * Dusk: a mid-tone theme between light and dark.
+ * Built on the dark scheme (so the editor, code and diff use their dark variants), but with
+ * slate grey surfaces instead of near-black. Text contrast stays above 4.5:1 (body text ~9:1).
+ */
+:root[data-scheme="dark"] {
+    --bg: #3b4049;
+    --bg-subtle: #42474f;
+    --bg-muted: #4a5059;
+    --bg-side: #343941;
+    --fg: #eceff3;
+    --fg-soft: #d5dae1;
+    --muted: #b3bac4;
+    --border: #4d535d;
+    --border-strong: #5d646f;
+    --accent: #7cc4ff;
+    --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+    --accent-fg: #0d2236;
+    --danger: #ff9b9b;
+    --danger-soft: #563a3e;
+    --ok: #8fe0b4;
+    --ok-soft: #36503f;
+    --warn: #f3d27a;
+    --warn-soft: #574d33;
+    --info-soft: #3c4c60;
+    --add: #36503f;
+    --add-fg: #b6f0cd;
+    --del: #563a3e;
+    --del-fg: #ffc4be;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .18);
+    --shadow-lg: 0 10px 30px rgba(0, 0, 0, .28);
+}
+
+.topbar { background: color-mix(in srgb, #30353d 92%, transparent); border-bottom-color: #2c3037; }
+.brand-mark { background: linear-gradient(135deg, #7cc4ff, #a78bfa); color: #1d2430; }
+.sidebar { border-right-color: #2f343b; }
+.tree li.active > a, .tree-root.active { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.card, .theme-card { background: var(--bg-subtle); }
+input[type=text], input[type=password], input[type=email], input[type=search], input[type=number],
+input[type=file], select, textarea { background: #353a42; border-color: var(--border-strong); color: var(--fg); }
+.markdown-body pre { background: #31353c; }
+.markdown-body blockquote { border-left-color: #6b7380; color: var(--fg-soft); }
+.markdown-body table th { background: var(--bg-muted); }

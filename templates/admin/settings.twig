@@ -1,0 +1,55 @@
+{% extends 'layout.twig' %}
+{% block title %}{{ t('settings') }}{% endblock %}
+{% block content %}
+    <h1>{{ t('admin') }}</h1>
+    {% include 'admin/_nav.twig' with {'active': 'settings'} %}
+    <form method="post" action="{{ root_url('admin/settings') }}">
+        <input type="hidden" name="_csrf" value="{{ csrf }}">
+
+        <div class="card">
+            <div class="card-head"><h3>{{ icon('palette') }} {{ t('theme') }}</h3></div>
+            <div class="card-body">
+                <p class="hint">{{ t('theme_hint') }}</p>
+                {% import '_theme_picker.twig' as tp %}
+                {{ tp.picker(themes, values.theme ?: 'default', null, true) }}
+                <p class="hint">{{ t('theme_site_hint') }}</p>
+                <label class="check" style="margin-top:12px"><input type="checkbox" name="user_themes" value="1" {{ values.user_themes != 'off' ? 'checked' }}> {{ t('user_themes_allow') }}</label>
+                <p class="hint">{{ t('user_themes_allow_hint') }}</p>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-head"><h3>{{ icon('settings') }} {{ t('branding') }}</h3></div>
+            <div class="card-body">
+                <div class="form-grid">
+                    <label>{{ t('app_name') }}
+                        <input type="text" name="app_name" value="{{ values.app_name }}" maxlength="120" placeholder="{{ app_name }}">
+                        <span class="hint">{{ t('app_name_hint') }}</span>
+                    </label>
+                    <div>
+                        <label class="check"><input type="checkbox" name="accent_custom" value="1" data-accent-toggle="accent-color" {{ values.accent_color ? 'checked' }}> {{ t('accent_custom') }}</label>
+                        <input type="color" id="accent-color" name="accent_color" value="{{ values.accent_color ?: '#2563eb' }}" aria-label="{{ t('accent_color') }}">
+                        <span class="hint">{{ t('accent_custom_hint') }}</span>
+                    </div>
+                    <label class="wide">{{ t('tagline') }}
+                        <input type="text" name="tagline" value="{{ values.tagline }}" maxlength="200">
+                    </label>
+                    <label class="wide">{{ t('footer_text') }}
+                        <input type="text" name="footer_text" value="{{ values.footer_text }}" maxlength="300" placeholder="© Example Corp — internal documentation">
+                    </label>
+                </div>
+                <p class="hint">{{ t('site_name_hint') }}</p>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-head"><h3>{{ icon('edit') }} {{ t('custom_css') }}</h3></div>
+            <div class="card-body">
+                <textarea name="custom_css" class="code" rows="10" spellcheck="false" placeholder=".topbar { border-bottom: 3px solid var(--accent); }&#10;.content-inner { max-width: 900px; }">{{ values.custom_css }}</textarea>
+                <p class="hint">{{ t('custom_css_hint') }}</p>
+            </div>
+        </div>
+
+        <div class="save-bar"><button class="btn primary" type="submit">{{ icon('save') }} {{ t('save') }}</button></div>
+    </form>
+{% endblock %}

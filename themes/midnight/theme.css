@@ -1,0 +1,22 @@
+/* Midnight — fixed dark theme (theme.json "scheme": "dark") */
+:root[data-scheme="dark"] {
+    --bg: #0b1020;
+    --bg-subtle: #10172b;
+    --bg-muted: #17203a;
+    --bg-side: #0d1326;
+    --fg: #e2e8f0;
+    --fg-soft: #c0cada;
+    --muted: #8391a7;
+    --border: #1e2a45;
+    --border-strong: #2a3a5c;
+    --accent: #22d3ee;
+    --accent-fg: #04232b;
+}
+
+.topbar { background: color-mix(in srgb, #0b1020 85%, transparent); border-bottom-color: #1a2540; }
+.brand-mark { background: linear-gradient(135deg, #22d3ee, #6366f1); color: #fff; }
+.sidebar { border-right-color: #141d35; }
+.tree li.active > a, .tree-root.active { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.markdown-body a { text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 45%, transparent); text-underline-offset: 3px; }
+.markdown-body pre { background: #070b17; }
+.card { background: var(--bg-subtle); }
