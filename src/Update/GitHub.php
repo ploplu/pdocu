@@ -5,11 +5,14 @@ namespace Pdocu\Update;
 
 /**
  * Minimal GitHub REST client for the updater: resolve a branch/tag/release to a commit,
- * list the commits between two versions and download a source archive.
+ * find the release package (ZIP with vendor/), list the commits between two versions, download.
  * A token is only needed for private repositories (fine-grained token, "Contents: read").
  */
 final class GitHub
 {
+    /** Release asset that holds the ready-to-run package (program + vendor/) */
+    public const PACKAGE_PATTERN = '/^pdocu-[0-9A-Za-z.+-]+\.zip$/';
+
     /** @var \Closure(string $url, array<string> $headers): array{0:int,1:string} */
     private \Closure $transport;
 
@@ -32,15 +35,23 @@ final class GitHub
 
     /**
      * Commit a ref points to. $ref: branch, tag, commit SHA or "release" (newest published release).
-     * @return array{ref:string,sha:string,date:string,message:string}
+     * For a release (or a tag with a release) the release package is returned too, if one is attached.
+     * @return array{ref:string,sha:string,date:string,message:string,package:?array{id:int,name:string,size:int,digest:?string}}
      */
     public function resolve(string $ref): array
     {
+        $release = null;
         if ($ref === 'release') {
-            $rel = $this->json('/releases/latest');
-            $ref = (string)($rel['tag_name'] ?? '');
+            $release = $this->json('/releases/latest');
+            $ref = (string)($release['tag_name'] ?? '');
             if ($ref === '') {
                 throw new UpdateException('The repository has no published release.');
+            }
+        } elseif (preg_match('/^v?\d+\.\d+/', $ref)) {
+            try {
+                $release = $this->json('/releases/tags/' . rawurlencode($ref));
+            } catch (UpdateException) {
+                $release = null;                    // a plain tag without a release
             }
         }
         $c = $this->json('/commits/' . rawurlencode($ref));
@@ -53,7 +64,22 @@ final class GitHub
             'sha' => $sha,
             'date' => (string)($c['commit']['committer']['date'] ?? ''),
             'message' => self::firstLine((string)($c['commit']['message'] ?? '')),
+            'package' => $release !== null ? self::package((array)($release['assets'] ?? [])) : null,
         ];
+    }
+
+    /** @return ?array{id:int,name:string,size:int,digest:?string} */
+    private static function package(array $assets): ?array
+    {
+        foreach ($assets as $a) {
+            $name = (string)($a['name'] ?? '');
+            if (preg_match(self::PACKAGE_PATTERN, $name) && ($a['state'] ?? 'uploaded') === 'uploaded') {
+                $digest = (string)($a['digest'] ?? '');
+                return ['id' => (int)($a['id'] ?? 0), 'name' => $name, 'size' => (int)($a['size'] ?? 0),
+                    'digest' => preg_match('/^sha256:([0-9a-f]{64})$/', $digest, $m) ? $m[1] : null];
+            }
+        }
+        return null;
     }
 
     /**
@@ -90,9 +116,25 @@ final class GitHub
     /** ZIP archive of the repository at a commit (one top-level folder "owner-repo-sha/"). */
     public function zipball(string $sha): string
     {
-        [$status, $body] = $this->request('/zipball/' . rawurlencode($sha), 'application/vnd.github+json');
+        return $this->zip($this->request('/zipball/' . rawurlencode($sha), 'application/vnd.github+json'), 'download');
+    }
+
+    /** A release asset (the package). The SHA-256 digest is checked when GitHub provides one. */
+    public function asset(array $package): string
+    {
+        $body = $this->zip($this->request('/releases/assets/' . (int)$package['id'], 'application/octet-stream'), $package['name']);
+        if (!empty($package['digest']) && !hash_equals((string)$package['digest'], hash('sha256', $body))) {
+            throw new UpdateException("The downloaded {$package['name']} does not match its SHA-256 digest.");
+        }
+        return $body;
+    }
+
+    /** @param array{0:int,1:string} $r */
+    private function zip(array $r, string $what): string
+    {
+        [$status, $body] = $r;
         if ($status !== 200 || !str_starts_with($body, "PK")) {
-            throw new UpdateException($this->errorText($status, $body, 'download'));
+            throw new UpdateException($this->errorText($status, $body, $what));
         }
         return $body;
     }
@@ -136,40 +178,74 @@ final class GitHub
         return trim(strtok($s, "\n") ?: '');
     }
 
-    /** @return array{0:int,1:string} status 0 = network error (body = message) */
+    /**
+     * HTTPS GET that follows redirects itself: downloads are redirected to other hosts
+     * (codeload / objects.githubusercontent.com) with signed URLs — the token must not go there.
+     * @return array{0:int,1:string} status 0 = network error (body = message)
+     */
     private static function defaultTransport(string $url, array $headers): array
     {
+        $host = parse_url($url, PHP_URL_HOST);
+        for ($hop = 0; $hop < 6; $hop++) {
+            if (parse_url($url, PHP_URL_SCHEME) !== 'https') {
+                return [0, "refusing a non-HTTPS URL: $url"];
+            }
+            if (parse_url($url, PHP_URL_HOST) !== $host) {
+                $headers = array_values(array_filter($headers, fn($h) => stripos($h, 'Authorization:') !== 0));
+            }
+            [$status, $body, $location] = self::fetch($url, $headers);
+            if ($status >= 300 && $status < 400 && $location !== '') {
+                $url = str_starts_with($location, '/')
+                    ? parse_url($url, PHP_URL_SCHEME) . '://' . parse_url($url, PHP_URL_HOST) . $location
+                    : $location;
+                continue;
+            }
+            return [$status, $body];
+        }
+        return [0, 'too many redirects'];
+    }
+
+    /** @return array{0:int,1:string,2:string} status, body, Location header */
+    private static function fetch(string $url, array $headers): array
+    {
         if (function_exists('curl_init')) {
+            $location = '';
             $ch = curl_init($url);
             curl_setopt_array($ch, [
                 CURLOPT_RETURNTRANSFER => true,
-                CURLOPT_FOLLOWLOCATION => true,      // zipball → codeload.github.com (signed URL, no token sent there)
-                CURLOPT_MAXREDIRS => 5,
-                CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
-                CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTPS,
+                CURLOPT_FOLLOWLOCATION => false,
                 CURLOPT_HTTPHEADER => $headers,
                 CURLOPT_CONNECTTIMEOUT => 15,
-                CURLOPT_TIMEOUT => 120,
+                CURLOPT_TIMEOUT => 300,
+                CURLOPT_HEADERFUNCTION => static function ($ch, string $line) use (&$location): int {
+                    if (stripos($line, 'Location:') === 0) {
+                        $location = trim(substr($line, 9));
+                    }
+                    return strlen($line);
+                },
             ]);
             $body = curl_exec($ch);
             $status = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
             $err = curl_error($ch);
             curl_close($ch);
-            return $body === false ? [0, $err] : [$status, (string)$body];
+            return $body === false ? [0, $err, ''] : [$status, (string)$body, $location];
         }
         $ctx = stream_context_create(['http' => [
-            'header' => implode("\r\n", $headers), 'ignore_errors' => true, 'timeout' => 120, 'follow_location' => 1,
+            'header' => implode("\r\n", $headers), 'ignore_errors' => true, 'timeout' => 300, 'follow_location' => 0,
         ]]);
         $body = @file_get_contents($url, false, $ctx);
         if ($body === false) {
-            return [0, error_get_last()['message'] ?? 'request failed (is ext-openssl enabled?)'];
+            return [0, error_get_last()['message'] ?? 'request failed (is ext-openssl enabled?)', ''];
         }
         $status = 0;
-        foreach ($http_response_header ?? [] as $h) {    // last status line wins (after redirects)
+        $location = '';
+        foreach ($http_response_header ?? [] as $h) {
             if (preg_match('~^HTTP/\S+\s+(\d{3})~', $h, $m)) {
                 $status = (int)$m[1];
+            } elseif (stripos($h, 'Location:') === 0) {
+                $location = trim(substr($h, 9));
             }
         }
-        return [$status, $body];
+        return [$status, $body, $location];
     }
 }

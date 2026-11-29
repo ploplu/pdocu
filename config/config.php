@@ -94,6 +94,12 @@ return [
     'updater' => [
         'repo' => 'ploplu/pdocu',
         'ref' => 'main',              // branch, tag (v1.2.0) or 'release' = newest published GitHub release
+        // What to download: 'auto' = the release package pdocu-x.y.z.zip (with vendor/, no Composer needed)
+        // when the release has one, else the source archive; 'package' = packages only; 'archive' = never packages
+        'source' => 'auto',
+        // Install updates from Admin → Update (for hosting without shell access). The web server account
+        // must be allowed to write the program files. Use together with 'ref' => 'release'.
+        'web' => false,
         // Needed for a private repository: fine-grained token with "Contents: read-only" on this repository.
         // Put it into config.local.php — or set the environment variable PDOCU_GITHUB_TOKEN.
         'token' => null,

@@ -53,6 +53,16 @@
                 </p>
                 <p>{% if last_check.latest.version %}<strong>{{ last_check.latest.version }}</strong> · {% endif %}<code>{{ last_check.latest.sha|slice(0, 7) }}</code> · {{ last_check.latest.message }}
                     <span class="muted small">· {{ last_check.latest.date|iso_date }}</span></p>
+                {% set has_package = last_check.latest.package is defined and last_check.latest.package %}
+                <p class="small">{{ icon('download') }}
+                    {% if has_package and source != 'archive' %}
+                        {{ t('update_package', {name: last_check.latest.package.name, size: last_check.latest.package.size|filesize}) }}
+                    {% elseif source == 'package' %}
+                        <span class="badge badge-draft">{{ t('update_package_missing') }}</span>
+                    {% else %}
+                        <span class="muted">{{ t('update_no_package') }}</span>
+                    {% endif %}
+                </p>
                 {% if last_check.commits|length %}
                     <ul class="activity">
                         {% for c in last_check.commits %}
@@ -61,6 +71,14 @@
                         {% endfor %}
                     </ul>
                 {% endif %}
+                {% if last_check.available and web.enabled and web.problems|length == 0 and (has_package or source != 'package') %}
+                    <form method="post" action="{{ root_url('admin/update/install') }}" class="update-install"
+                          data-confirm="{{ t('update_confirm', {version: last_check.latest.version ?? last_check.latest.sha|slice(0, 7)}) }}"
+                          data-busy="{{ t('update_installing') }}">
+                        <input type="hidden" name="_csrf" value="{{ csrf }}">
+                        <button class="btn primary" type="submit">{{ icon('download') }} {{ t('update_install', {version: last_check.latest.version ?? last_check.latest.sha|slice(0, 7)}) }}</button>
+                    </form>
+                {% endif %}
             {% endif %}
         </div>
     </div>
@@ -68,6 +86,19 @@
     <div class="card">
         <div class="card-head"><h3>{{ icon('terminal') }} {{ t('update_how') }}</h3></div>
         <div class="card-body">
+            <h4>{{ t('update_web') }}</h4>
+            {% if not web.enabled %}
+                <p class="muted">{{ t('update_web_off') }}</p>
+                <pre class="cmd"><code>// config/config.local.php
+'updater' => ['web' => true, 'ref' => 'release'],</code></pre>
+            {% elseif web.problems|length %}
+                <div class="flash flash-error">{{ icon('alert') }}<div>
+                    {% for p in web.problems %}{{ p }}<br>{% endfor %}</div></div>
+            {% else %}
+                <p>{{ t('update_web_on') }}</p>
+            {% endif %}
+
+            <h4>{{ t('update_cli') }}</h4>
             <p>{{ t('update_how_text') }}</p>
             <pre class="cmd"><code>cd {{ install_dir }}
 php bin/pdocu.php update --dry-run
@@ -80,7 +111,15 @@ php bin/pdocu.php update</code></pre>
                         <li><code class="path">{{ b.file }}</code> <span class="muted small">{{ b.time|date('Y-m-d H:i') }}</span></li>
                     {% endfor %}
                 </ul>
-                <pre class="cmd"><code>php bin/pdocu.php update:rollback</code></pre>
+                {% if web.enabled and web.problems|length == 0 %}
+                    <form method="post" action="{{ root_url('admin/update/rollback') }}"
+                          data-confirm="{{ t('update_rollback_confirm') }}" data-busy="{{ t('update_installing') }}">
+                        <input type="hidden" name="_csrf" value="{{ csrf }}">
+                        <button class="btn" type="submit">{{ icon('restore') }} {{ t('update_rollback') }}</button>
+                    </form>
+                {% else %}
+                    <pre class="cmd"><code>php bin/pdocu.php update:rollback</code></pre>
+                {% endif %}
             {% endif %}
         </div>
     </div>

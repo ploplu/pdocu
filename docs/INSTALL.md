@@ -555,10 +555,18 @@ number links to Admin → Update. To show the number to global admins only, set
 `'show_version' => false` in `config.local.php`. `php bin/pdocu.php version` prints the
 version and the commit.
 
-**Releasing a version:** raise the number in `VERSION` (`1.1.0` for new features, `1.0.1` for
-fixes), commit and push. If servers should only get released versions, also create a tag and a
-GitHub release (`git tag v1.1.0 && git push --tags`, then *Releases → Draft a new release*),
-and set `updater.ref` to `'release'`.
+**Releasing a version:**
+
+1. Raise the number in `VERSION` (`1.2.0` for new features, `1.1.1` for fixes).
+2. Move the *Unreleased* entries in `CHANGELOG.md` under the new version.
+3. Commit, tag and push: `git tag v1.2.0 && git push && git push --tags`.
+4. Publish a GitHub release for the tag (*Releases → Draft a new release*, or
+   `gh release create v1.2.0 --notes-file …`).
+
+Publishing the release starts the GitHub Action *Release package*. It builds the release
+package and attaches it to the release (see [Release packages](#release-packages)).
+Installations with `updater.ref = 'release'` only get published releases. With `'main'`, they
+follow every push.
 
 ### Built-in updater (recommended)
 
@@ -577,16 +585,22 @@ What `update` does:
 1. It asks GitHub which commit `ref` points to. That can be a branch (`main`), a tag (`v1.2.0`)
    or `release` (the newest published release). `--ref=…` overrides it for one run, and
    `--force` reinstalls the current version.
-2. It downloads that version as a ZIP archive and checks that the archive really is pdocu.
+2. It downloads that version and checks that it really is pdocu. When the release has a
+   **release package** (`pdocu-x.y.z.zip`, with `vendor/`), it downloads that and checks its
+   SHA-256 digest. Otherwise it downloads the source archive of the commit. `updater.source`
+   controls this: `'auto'` (default), `'package'` (packages only) or `'archive'` (never
+   packages).
 3. It writes **program files only**. It never touches `data/` (except `data/web.config`),
-   `vendor/`, `config.local.php`, `sites.xml`, `roles.xml`, `settings.json` or
-   `pdf-layouts.xml`. Files that the new version no longer contains are deleted.
+   `config.local.php`, `sites.xml`, `roles.xml`, `settings.json` or `pdf-layouts.xml`. It
+   writes `vendor/` only from a release package. Files that the new version no longer contains
+   are deleted.
 4. It treats **server configuration that you changed** (`public/web.config`,
    `public/.htaccess`, `config/`/`bin/`/`data/` `web.config` and `.htaccess`) separately: it
    keeps your copy and writes the new one beside it as `*.new` for you to compare. On the very
    first update there is no record yet of what was installed, so every differing copy of these
    files is treated as changed.
-5. It runs **`composer install --no-dev`** when `composer.lock` changed. Before any file is
+5. From a source archive, it runs **`composer install --no-dev`** when `composer.lock` changed
+   (release packages need no Composer). Before any file is
    replaced, it checks that Composer runs. Set `updater.composer` (for example
    `'php C:/tools/composer.phar'`), or put `composer.phar` into the installation folder. If
    Composer is not available, use `--skip-composer` and copy `vendor/` yourself.
@@ -609,13 +623,82 @@ update. The **Admin → Update** page reads `config.local.php` only, so put the 
 you want that page to check for updates too.
 
 **Admin → Update** (global admins) shows the installed version and checks GitHub for a newer
-one, with the list of changes. Installing is always done with the command above: the web
-server account normally may not write the program files, and it shouldn't.
+one, with the list of changes. On a normal server you install with the command above, because
+the web server account normally may not write the program files, and it shouldn't. On shared
+hosting, the page can install updates itself (see the next section).
 
 **Git checkouts:** if the installation folder contains `.git`, `update` runs
 `git pull --ff-only` instead of downloading. It also runs Composer when `composer.lock`
 changed and clears the caches. Git uses its own credentials. To go back, use
 `git reset --hard <commit>`.
+
+### Shared hosting (no shell, no Composer)
+
+Many hosting plans only offer FTP and a web panel. There is no SSH, Composer or git, and often
+PHP's `proc_open()` is disabled. pdocu works there with the **release package**, which already
+contains `vendor/`, and with updates installed from **Admin → Update**.
+
+**Install:**
+
+1. Download `pdocu-x.y.z.zip` from the
+   [GitHub releases](https://github.com/ploplu/pdocu/releases). Take the package, not
+   "Source code".
+2. Unpack it and upload the folder by FTP.
+3. Point the domain's document root at `public/`. If the panel doesn't allow that, ask the
+   host, or put pdocu in a sub-folder and protect `config/`, `data/`, `bin/` and `src/` (the
+   shipped `.htaccess` files do this for Apache).
+4. Create `config/config.local.php` and `config/roles.xml` as described under [Setup](#setup).
+5. **Create the first admin.** Local accounts are the simplest way to sign in on shared hosting.
+   There are two ways to create the first one without shell access on the host:
+   - **On your own computer, before uploading:** if PHP is installed there, run
+     `php bin/pdocu.php user:add admin --role=admin` in the unpacked folder. Upload the
+     resulting `data/auth/users.json` along with the rest. Further accounts can then be created
+     under Admin → Users.
+   - **Through the hosting panel:** many panels can protect a folder with a password. The web
+     server then reports the user name (`REMOTE_USER`). Map that name to admin in
+     `config/roles.xml`.
+
+**Turn on updates from the browser** in `config/config.local.php`:
+
+```php
+'updater' => [
+    'ref' => 'release',       // published releases only
+    'source' => 'package',    // always the package with vendor/: Composer is not needed
+    'web' => true,            // "Install" and "Restore previous version" buttons in Admin → Update
+    'token' => 'github_pat_…' // only for a private repository
+],
+```
+
+Admin → Update now shows **Install x.y.z** when a newer release exists. The update runs in the
+browser request:
+
+- It downloads the package and checks its digest.
+- It saves the files it replaces to `data/update/backups/` and puts the new ones in place.
+  Visitors see a short "being updated" page meanwhile.
+- It clears the caches and resets OPcache.
+- It usually takes a few seconds and needs about 10 MB of memory.
+
+**Restore previous version** undoes the last update.
+
+The page lists anything that stands in the way, such as files that aren't writable for PHP or a
+git checkout. On shared hosting PHP normally runs as your own account, so it may write the
+program files. On a server where it may not, keep `web` off and use the command line.
+
+### Release packages
+
+A release package `pdocu-x.y.z.zip` contains the program files of a release plus `vendor/` (the
+PHP libraries, installed with `composer install --no-dev`). It doesn't contain tests or the
+screenshots. Everything is in one folder `pdocu-x.y.z/`.
+
+- **Built automatically:** when a GitHub release is published, the workflow
+  `.github/workflows/release-package.yml` builds the package and attaches it to the release.
+  It refuses to run when `VERSION` doesn't match the tag. For an existing release, run it by
+  hand: *Actions → Release package → Run workflow*, with the tag.
+- **Built by hand** (in a git checkout, with Composer):
+  ```bash
+  php bin/pdocu.php release:package [--ref=v1.2.0] [--out=build]
+  gh release upload v1.2.0 build/pdocu-1.2.0.zip
+  ```
 
 ### Manual update
 

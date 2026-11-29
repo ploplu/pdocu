@@ -28,7 +28,7 @@ accounts with a sign-in form are available too.
 - **Themes and light/dark mode.** Seven built-in themes, and users can choose their own theme,
   colour scheme and language (English, German, French).
 - **Typemill import**, which brings over pages, images, attachments and users.
-- **Built-in updater.** It installs new versions from GitHub, keeps a backup and can roll back.
+- **Built-in updater.** It installs new versions from GitHub on the command line or with one click in the browser (also on shared hosting), keeps a backup and can roll back.
 
 ## Screenshots
 
@@ -70,6 +70,14 @@ php bin/pdocu.php update:rollback  # back to the previous version
 ```
 
 The updater only replaces program files. Content, users and settings stay untouched.
+
+**Shared hosting** without shell access or Composer is supported too. Download the release
+package `pdocu-x.y.z.zip` (it includes `vendor/`) from
+[Releases](https://github.com/ploplu/pdocu/releases) and upload it by FTP. Then install later
+updates with one click in Admin → Update. See
+[docs/INSTALL.md → Shared hosting](docs/INSTALL.md#shared-hosting-no-shell-no-composer).
+
+Changes per version are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## Documentation
 

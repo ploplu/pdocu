@@ -9,11 +9,13 @@ use Pdocu\Version;
 /**
  * Updates the program files of this installation from GitHub.
  *
- *  - zip mode (installation copied/unpacked, no .git folder): downloads the archive of the configured
- *    branch/tag/release through the GitHub API, writes only program files (never data/, vendor/ or the
- *    local configuration), deletes files the new version no longer has, runs "composer install" when
- *    composer.lock changed, clears the caches. Every update makes a backup of the replaced files
- *    (data/update/backups) that "rollback" restores.
+ *  - zip mode (installation copied/unpacked, no .git folder): downloads the configured branch/tag/release
+ *    through the GitHub API — the release package pdocu-x.y.z.zip (program + vendor/, made for shared
+ *    hosting without Composer or shell) when the release has one, else the source archive. Writes only
+ *    program files (never data/ or the local configuration; vendor/ only from a package), deletes files
+ *    the new version no longer has, runs "composer install" when a source update changed composer.lock,
+ *    clears the caches. Every update makes a backup of the replaced files (data/update/backups) that
+ *    "rollback" restores. Runs from the CLI or — if updater.web is on — from Admin → Update.
  *  - git mode (installation is a git checkout): "git pull --ff-only" instead of the download.
  *
  * State lives in <data>/update: state.json (installed commit + file manifest), check.json (last check).
@@ -37,7 +39,7 @@ final class Updater
     private \Closure $log;
 
     /**
-     * @param array{ref?:string,composer?:?string,git?:string,keep_backups?:int,cache_dirs?:list<string>} $options
+     * @param array{ref?:string,source?:string,web?:bool,composer?:?string,git?:string,keep_backups?:int,cache_dirs?:list<string>} $options
      */
     public function __construct(
         private readonly string $root,
@@ -61,6 +63,8 @@ final class Updater
             'composer' => isset($u['composer']) ? (string)$u['composer'] : null,
             'git' => (string)($u['git'] ?? 'git'),
             'keep_backups' => (int)($u['keep_backups'] ?? 5),
+            'source' => (string)($u['source'] ?? 'auto'),
+            'web' => (bool)($u['web'] ?? false),
             'cache_dirs' => [$data . '/cache/twig', $data . '/cache/dompdf'],
         ], null, $log);
     }
@@ -130,7 +134,9 @@ final class Updater
 
     /**
      * Installs the newest version of the configured ref.
-     * @return array report: mode, from, to, up_to_date, dry_run, added, changed, deleted, kept, composer, backup, commits
+     * Source: the release package (program + vendor/, no Composer needed) when the release has one and
+     * updater.source allows it, otherwise the source archive of the commit (+ composer install if needed).
+     * @return array report: mode, source, from, to, up_to_date, dry_run, added, changed, deleted, kept, composer, backup
      */
     public function update(bool $dryRun = false, bool $force = false, bool $skipComposer = false, ?string $ref = null): array
     {
@@ -138,11 +144,14 @@ final class Updater
             return $this->gitUpdate($dryRun, $skipComposer);
         }
         $lock = $this->lock();
+        $archive = null;
         try {
             $state = $this->state();
             $this->removeAside(array_keys((array)($state['files'] ?? [])));   // left over by the last run
             $latest = $this->github->resolve($ref ?? $this->ref());
-            $report = ['mode' => 'zip', 'from' => $state['sha'] ?? null, 'to' => $latest['sha'], 'latest' => $latest,
+            $package = $this->choosePackage($latest);
+            $report = ['mode' => 'zip', 'source' => $package !== null ? 'package' : 'archive',
+                'from' => $state['sha'] ?? null, 'to' => $latest['sha'], 'latest' => $latest,
                 'up_to_date' => false, 'dry_run' => $dryRun, 'added' => [], 'changed' => [], 'deleted' => [], 'kept' => [],
                 'composer' => false, 'backup' => null];
             if (!$force && ($state['sha'] ?? null) === $latest['sha']) {
@@ -150,16 +159,24 @@ final class Updater
                 return $report;
             }
 
-            ($this->log)(sprintf('Downloading %s %s (%s) …', $this->repo(), $latest['ref'], substr($latest['sha'], 0, 7)));
-            $files = $this->readArchive($this->github->zipball($latest['sha']));
-            $latest['version'] = Version::parse($files['VERSION'] ?? '');
+            @set_time_limit(600);                    // shared hosting: a few thousand files to compare
+            if ($package !== null) {
+                ($this->log)(sprintf('Downloading %s (%s, %d KB) …', $package['name'], $latest['ref'], intdiv($package['size'], 1024)));
+                $archive = $this->openArchive($this->github->asset($package), true);
+            } else {
+                ($this->log)(sprintf('Downloading %s %s (%s) …', $this->repo(), $latest['ref'], substr($latest['sha'], 0, 7)));
+                $archive = $this->openArchive($this->github->zipball($latest['sha']), false);
+            }
+            $vendor = $archive['vendor'];
+            $latest['version'] = Version::parse($this->entry($archive, 'VERSION') ?? '');
             $report['latest'] = $latest;
             $report['version_from'] = Version::parse((string)@file_get_contents($this->root . '/VERSION'));
-            $plan = $this->plan($files, $state);
+            $plan = $this->plan($archive, $state);
             $report = array_merge($report, ['added' => $plan['add'], 'changed' => $plan['change'],
                 'deleted' => $plan['delete'], 'kept' => $plan['keep']]);
 
-            $composer = !$skipComposer && $this->composerNeeded($files['composer.lock'] ?? null);
+            // the package brings vendor/ along; the source archive needs Composer when composer.lock changed
+            $composer = !$vendor && !$skipComposer && $this->composerNeeded($this->entry($archive, 'composer.lock'));
             $report['composer'] = $composer;
             if ($composer) {
                 $this->assertComposer();             // before anything is changed
@@ -168,14 +185,14 @@ final class Updater
                 return $report;
             }
 
-            $report['backup'] = $this->backup($plan, $state);
+            $report['backup'] = $this->backup($plan, $state, $vendor);
             $this->maintenance(true);
             try {
                 foreach (array_merge($plan['add'], $plan['change']) as $rel) {
-                    AtomicFile::write($this->root . '/' . $rel, $files[$rel]);
+                    AtomicFile::write($this->root . '/' . $rel, $this->entry($archive, $rel) ?? '');
                 }
                 foreach ($plan['keep'] as $rel) {
-                    AtomicFile::write($this->root . '/' . $rel . '.new', $files[$rel]);
+                    AtomicFile::write($this->root . '/' . $rel . '.new', $this->entry($archive, $rel) ?? '');
                 }
                 foreach ($plan['delete'] as $rel) {
                     @unlink($this->root . '/' . $rel);
@@ -202,16 +219,37 @@ final class Updater
             $this->clearCaches();
             $this->saveState([
                 'repo' => $this->repo(), 'ref' => $latest['ref'], 'version' => $latest['version'],
-                'sha' => $latest['sha'], 'date' => $latest['date'],
+                'sha' => $latest['sha'], 'date' => $latest['date'], 'source' => $report['source'],
                 'message' => $latest['message'], 'installed_at' => gmdate('Y-m-d\TH:i:s\Z'),
-                'files' => array_map('sha1', $files),
+                'files' => $plan['hashes'],
             ]);
             $this->pruneBackups();
             return $report;
         } finally {
+            if ($archive !== null) {
+                $archive['zip']->close();
+                @unlink($archive['tmp']);
+            }
             flock($lock, LOCK_UN);
             fclose($lock);
         }
+    }
+
+    /** Release package to install, or null for the source archive (updater.source: auto | package | archive). */
+    private function choosePackage(array $latest): ?array
+    {
+        $source = (string)($this->options['source'] ?? 'auto');
+        $package = $latest['package'] ?? null;
+        if ($source === 'archive') {
+            return null;
+        }
+        if ($source === 'package' && $package === null) {
+            throw new UpdateException("{$latest['ref']} has no release package (pdocu-x.y.z.zip) attached"
+                . ($latest['ref'] === 'main' || !preg_match('/^v?\d/', $latest['ref']) ? " — packages exist for releases only (updater.ref = 'release')" : '')
+                . ". Attach the package to the GitHub release, or set updater.source to 'auto' to install the source archive "
+                . '(needs Composer when the PHP libraries change).');
+        }
+        return $package;
     }
 
     /** Restores the files replaced by the last update (zip mode). */
@@ -248,20 +286,48 @@ final class Updater
         return $out;
     }
 
+    /**
+     * Whether updates may be started from the browser (Admin → Update) and what stands in the way.
+     * @return array{enabled:bool,problems:list<string>}
+     */
+    public function webStatus(): array
+    {
+        $problems = [];
+        if ($this->isGitCheckout()) {
+            $problems[] = 'git checkout — update it with "git pull" or "php bin/pdocu.php update" on the server';
+        }
+        if (!class_exists(\ZipArchive::class)) {
+            $problems[] = 'PHP extension zip is missing';
+        }
+        foreach (['', 'src', 'templates', 'lang', 'public', 'bin', 'config', 'themes', 'vendor'] as $d) {
+            $p = rtrim($this->root . '/' . $d, '/');
+            if (file_exists($p) && !is_writable($p)) {
+                $problems[] = 'not writable for the web server: ' . $p;
+            }
+        }
+        return ['enabled' => (bool)($this->options['web'] ?? false), 'problems' => $problems];
+    }
+
     // ---------------------------------------------------------------- archive & plan
 
-    /** @return array<string,string> relative path → content (program files only) */
-    private function readArchive(string $bytes): array
+    /**
+     * Saves the download and indexes its program files (read entry by entry later — a package with
+     * vendor/ holds thousands of files, too much to keep in memory on small hosting plans).
+     * @return array{zip:\ZipArchive,tmp:string,index:array<string,int>,vendor:bool}
+     */
+    private function openArchive(string $bytes, bool $package): array
     {
         $tmp = $this->stateDir . '/download-' . bin2hex(random_bytes(4)) . '.zip';
         AtomicFile::write($tmp, $bytes);
+        unset($bytes);
         $zip = new \ZipArchive();
+        if ($zip->open($tmp) !== true) {
+            @unlink($tmp);
+            throw new UpdateException('The downloaded archive cannot be opened.');
+        }
         try {
-            if ($zip->open($tmp) !== true) {
-                throw new UpdateException('The downloaded archive cannot be opened.');
-            }
             $prefix = null;
-            $files = [];
+            $all = [];
             for ($i = 0; $i < $zip->numFiles; $i++) {
                 $name = (string)$zip->getNameIndex($i);
                 if ($name === '' || str_ends_with($name, '/')) {
@@ -277,40 +343,54 @@ final class Updater
                 if (!self::safeRel($rel)) {
                     throw new UpdateException("Unsafe path in the archive: $rel");
                 }
-                if (self::excluded($rel)) {
-                    continue;
-                }
-                $content = $zip->getFromIndex($i);
-                if ($content === false) {
-                    throw new UpdateException("Cannot read $rel from the archive.");
-                }
-                $files[$rel] = $content;
+                $all[$rel] = $i;
             }
+            $vendor = $package && isset($all['vendor/autoload.php']);
+            $index = array_filter($all, fn($rel) => !self::excluded((string)$rel, $vendor), ARRAY_FILTER_USE_KEY);
+            ksort($index);
+            $archive = ['zip' => $zip, 'tmp' => $tmp, 'index' => $index, 'vendor' => $vendor];
+            $composer = json_decode($this->entry($archive, 'composer.json') ?? '', true);
+            if (!isset($index['src/App.php'], $index['public/index.php']) || ($composer['name'] ?? '') !== 'pdocu/pdocu') {
+                throw new UpdateException('The archive is not a pdocu version — check updater.repo.');
+            }
+            if ($package && !$vendor) {
+                throw new UpdateException('The release package contains no vendor/ folder.');
+            }
+            return $archive;
+        } catch (\Throwable $e) {
             $zip->close();
-        } finally {
             @unlink($tmp);
+            throw $e;
         }
-        $composer = json_decode($files['composer.json'] ?? '', true);
-        if (!isset($files['src/App.php'], $files['public/index.php']) || ($composer['name'] ?? '') !== 'pdocu/pdocu') {
-            throw new UpdateException('The archive is not a pdocu version — check updater.repo.');
-        }
-        ksort($files);
-        return $files;
     }
 
-    /** @return array{add:list<string>,change:list<string>,delete:list<string>,keep:list<string>} */
-    private function plan(array $files, array $state): array
+    private function entry(array $archive, string $rel): ?string
+    {
+        if (!isset($archive['index'][$rel])) {
+            return null;
+        }
+        $c = $archive['zip']->getFromIndex($archive['index'][$rel]);
+        if ($c === false) {
+            throw new UpdateException("Cannot read $rel from the archive.");
+        }
+        return $c;
+    }
+
+    /** @return array{add:list<string>,change:list<string>,delete:list<string>,keep:list<string>,hashes:array<string,string>} */
+    private function plan(array $archive, array $state): array
     {
         $manifest = (array)($state['files'] ?? []);
-        $p = ['add' => [], 'change' => [], 'delete' => [], 'keep' => []];
-        foreach ($files as $rel => $content) {
+        $p = ['add' => [], 'change' => [], 'delete' => [], 'keep' => [], 'hashes' => []];
+        foreach (array_keys($archive['index']) as $rel) {
+            $new = sha1((string)$this->entry($archive, $rel));
+            $p['hashes'][$rel] = $new;
             $path = $this->root . '/' . $rel;
             if (!is_file($path)) {
                 $p['add'][] = $rel;
                 continue;
             }
             $current = sha1_file($path);
-            if ($current === sha1($content)) {
+            if ($current === $new) {
                 continue;
             }
             // changed locally (or no manifest yet to tell) → keep the local copy, write the new one beside it
@@ -322,7 +402,8 @@ final class Updater
         }
         foreach ($manifest as $rel => $hash) {
             $rel = (string)$rel;
-            if (isset($files[$rel]) || !self::safeRel($rel) || self::excluded($rel) || !is_file($this->root . '/' . $rel)) {
+            if (isset($archive['index'][$rel]) || !self::safeRel($rel) || self::excluded($rel, $archive['vendor'])
+                || !is_file($this->root . '/' . $rel)) {
                 continue;
             }
             if (in_array($rel, self::KEEP_LOCAL, true) && sha1_file($this->root . '/' . $rel) !== $hash) {
@@ -346,9 +427,10 @@ final class Updater
         return true;
     }
 
-    private static function excluded(string $rel): bool
+    /** $vendor: vendor/ is managed by the updater (installed from a release package). */
+    private static function excluded(string $rel, bool $vendor = false): bool
     {
-        if ($rel === 'data/web.config') {
+        if ($rel === 'data/web.config' || ($vendor && str_starts_with($rel, 'vendor/'))) {
             return false;
         }
         if (in_array($rel, self::NEVER, true)) {
@@ -364,7 +446,7 @@ final class Updater
 
     // ---------------------------------------------------------------- backup & restore
 
-    private function backup(array $plan, array $state): string
+    private function backup(array $plan, array $state, bool $vendor): string
     {
         $dir = $this->stateDir . '/backups';
         AtomicFile::ensureDir($dir);
@@ -376,14 +458,14 @@ final class Updater
             throw new UpdateException("Cannot create the backup $file");
         }
         foreach (array_merge($plan['change'], $plan['delete']) as $rel) {
-            $content = file_get_contents($this->root . '/' . $rel);
-            if ($content === false) {
+            if (!is_readable($this->root . '/' . $rel)) {
                 throw new UpdateException("Cannot read $rel for the backup.");
             }
-            $zip->addFromString($rel, $content);
+            $zip->addFile($this->root . '/' . $rel, $rel);   // read when the archive is closed (below)
         }
         $zip->addFromString(self::BACKUP_META, json_encode(['created' => gmdate('Y-m-d\TH:i:s\Z'),
-            'added' => $plan['add'], 'state' => $state], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE));
+            'added' => $plan['add'], 'vendor' => $vendor, 'state' => $state],
+            JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE));
         if (!$zip->close()) {
             throw new UpdateException("Cannot write the backup $file");
         }
@@ -400,10 +482,12 @@ final class Updater
         if (!is_array($meta)) {
             throw new UpdateException("$file is not a pdocu update backup.");
         }
+        $vendor = !empty($meta['vendor']);          // vendor/ files are in the backup: no Composer needed
         $lockBefore = is_file($this->root . '/composer.lock') ? sha1_file($this->root . '/composer.lock') : '';
         $restored = [];
         $removed = [];
         $failed = [];
+        $ranComposer = false;
         $this->maintenance(true);
         try {
             for ($i = 0; $i < $zip->numFiles; $i++) {
@@ -411,7 +495,7 @@ final class Updater
                 if ($rel === self::BACKUP_META || str_ends_with($rel, '/')) {
                     continue;
                 }
-                if (!self::safeRel($rel) || self::excluded($rel)) {
+                if (!self::safeRel($rel) || self::excluded($rel, $vendor)) {
                     continue;
                 }
                 try {
@@ -424,7 +508,7 @@ final class Updater
             $zip->close();
             foreach ((array)($meta['added'] ?? []) as $rel) {
                 $rel = (string)$rel;
-                if (self::safeRel($rel) && !self::excluded($rel) && is_file($this->root . '/' . $rel)) {
+                if (self::safeRel($rel) && !self::excluded($rel, $vendor) && is_file($this->root . '/' . $rel)) {
                     @unlink($this->root . '/' . $rel);
                     $this->removeEmptyDirs(dirname($this->root . '/' . $rel));
                     $removed[] = $rel;
@@ -434,8 +518,7 @@ final class Updater
             $state === [] ? @unlink($this->stateDir . '/state.json') : $this->saveState($state);
 
             $lockAfter = is_file($this->root . '/composer.lock') ? sha1_file($this->root . '/composer.lock') : '';
-            $ranComposer = false;
-            if ($composer && $lockAfter !== $lockBefore) {
+            if ($composer && !$vendor && $lockAfter !== $lockBefore) {
                 try {
                     $this->runComposer();
                     $ranComposer = true;
@@ -605,6 +688,9 @@ final class Updater
     /** @return array{0:int,1:string} */
     private static function defaultRunner(string $cmd, string $cwd): array
     {
+        if (!function_exists('proc_open')) {        // often disabled on shared hosting
+            return [127, 'proc_open() is disabled on this server — external programs (Composer, git) cannot run'];
+        }
         $p = @proc_open($cmd, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes, $cwd);
         if (!is_resource($p)) {
             return [127, "cannot run: $cmd"];

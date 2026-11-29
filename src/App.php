@@ -270,6 +270,8 @@ final class App
             $g->get('/pdf/preview', [SettingsController::class, 'preview']);
             $g->get('/update', [\Pdocu\Controller\UpdateController::class, 'index']);
             $g->post('/update/check', [\Pdocu\Controller\UpdateController::class, 'check']);
+            $g->post('/update/install', [\Pdocu\Controller\UpdateController::class, 'install']);
+            $g->post('/update/rollback', [\Pdocu\Controller\UpdateController::class, 'rollback']);
             $g->get('', [AdminController::class, 'index']);
             $g->get('/roles', [AdminController::class, 'roles']);
             $g->post('/roles', [AdminController::class, 'saveRoles']);

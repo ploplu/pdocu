@@ -1,0 +1,75 @@
+# Changelog
+
+All notable changes to pdocu. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and version numbers follow [Semantic Versioning](https://semver.org/): 1.**2**.0 adds features,
+1.1.**1** fixes bugs, and **2**.0.0 needs manual steps when updating.
+
+## [Unreleased]
+
+## [1.2.0] – 2026-11-29
+
+### Added
+- **Updates on shared hosting** (no shell, no Composer, `proc_open()` disabled):
+  - **Release packages** `pdocu-x.y.z.zip` contain the program and `vendor/`. A GitHub Action
+    builds them and attaches them to every published release.
+    `php bin/pdocu.php release:package` builds one by hand.
+  - The updater installs release packages when available (`updater.source`: `auto` |
+    `package` | `archive`). It checks the SHA-256 digest, writes `vendor/` from the package and
+    needs no Composer.
+  - **Admin → Update** can install an update and restore the previous version from the browser
+    (`updater.web = true`). It lists anything that stands in the way, such as files PHP may not
+    write, and resets OPcache afterwards.
+- `CHANGELOG.md`.
+
+### Changed
+- The updater reads downloads entry by entry, so a package with thousands of files needs about
+  10 MB of memory.
+- GitHub downloads follow redirects themselves, and the token is never sent to the download
+  hosts.
+
+## [1.1.0] – 2026-11-29
+
+### Added
+- **Built-in updater** from GitHub: `php bin/pdocu.php update:check | update | update:rollback`.
+  - Writes program files only and deletes files the new version no longer has.
+  - Keeps locally changed `web.config` / `.htaccess` and writes the new copies as `*.new`.
+  - Runs Composer when `composer.lock` changed.
+  - Backs up every replaced file and restores it automatically if something fails.
+  - Shows a maintenance page (503) while files are replaced.
+  - In git checkouts it runs `git pull --ff-only` instead.
+- **Admin → Update**: installed version, check for a newer version, list of changes.
+- **Version number** in the page footer (`VERSION` file). Global admins see the commit and a
+  link to Admin → Update. `show_version = false` shows it to global admins only.
+  `php bin/pdocu.php version` prints it.
+- README with screenshots.
+
+### Fixed
+- Windows: files that are open, such as the running CLI script, can now be replaced. They are
+  moved aside instead of failing.
+
+## [1.0.0] – 2026-11-28
+
+First version.
+
+- Flat-file pages: Markdown plus an XML descriptor (title, tags, version, status, ACL), in
+  folders that make up the structure. No database.
+- Markdown/WYSIWYG editor (Toast UI). Pasted and dropped images are uploaded, and files can be
+  attached to pages.
+- Wiki-style history with diff and restore. Edit locks.
+- Full-text search with tag filter, limited to what each reader may see.
+- Multiple sites per installation (host name or `/s/<id>/`), each with its own theme,
+  language, access rules and role mapping.
+- Roles public < reader < editor < admin:
+  - from web-server authentication (IIS Windows auth, Kerberos, proxy header), Active Directory
+    groups (LDAP, nested) or local accounts;
+  - raised per folder or page.
+- Export of pages and folders as HTML, ZIP and PDF, with configurable PDF layouts.
+- Seven themes with light/dark mode. Users choose their own theme, colour scheme and language
+  (EN/DE/FR).
+- Typemill import: pages, images, attachments and users.
+- Runs on IIS, Apache and nginx. Paths use forward slashes on Windows and Linux.
+
+[Unreleased]: https://github.com/ploplu/pdocu/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/ploplu/pdocu/compare/v1.1.0...v1.2.0
+[1.1.0]: https://github.com/ploplu/pdocu/compare/81d0833...v1.1.0
+[1.0.0]: https://github.com/ploplu/pdocu/commit/81d0833

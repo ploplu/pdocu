@@ -12,6 +12,20 @@
         }
     }, true);
 
+    // Long running forms: <form data-busy="Installing …"> disables its button after submitting
+    document.addEventListener('submit', function (e) {
+        var form = e.target;
+        var text = form && form.getAttribute && form.getAttribute('data-busy');
+        if (!text || e.defaultPrevented) {
+            return;
+        }
+        form.querySelectorAll('button').forEach(function (b) {
+            b.disabled = true;
+            b.textContent = text;
+        });
+        document.body.classList.add('is-busy');
+    });
+
     // Mobile navigation toggle
     document.querySelectorAll('[data-toggle-nav]').forEach(function (b) {
         b.addEventListener('click', function () { document.body.classList.toggle('nav-open'); });

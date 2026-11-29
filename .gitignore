@@ -23,3 +23,6 @@
 # updater: maintenance flag and a local Composer
 /.maintenance
 /composer.phar
+
+# release packages (php bin/pdocu.php release:package)
+/build/

@@ -24,6 +24,28 @@ final class UpdaterTest extends TestCase
     /** @var list<string> */
     private array $commands = [];
     private bool $composerWorks = true;
+    private ?array $release = null;
+    /** @var array<int,string> asset id → bytes */
+    private array $assets = [];
+
+    /** Publishes a release with a package (program + vendor/) as asset 77. */
+    private function publishPackage(string $tag, array $files, ?string $digest = null): void
+    {
+        $f = $this->tmp . "/pkg-$tag.zip";
+        $z = new \ZipArchive();
+        $z->open($f, \ZipArchive::CREATE | \ZipArchive::OVERWRITE);
+        foreach ($files as $rel => $content) {
+            $z->addFromString('pdocu-' . ltrim($tag, 'v') . '/' . $rel, $content);
+        }
+        $z->close();
+        $bytes = (string)file_get_contents($f);
+        $this->assets[77] = $bytes;
+        $this->release = ['tag_name' => $tag, 'assets' => [
+            ['id' => 5, 'name' => 'notes.txt', 'size' => 3, 'state' => 'uploaded'],
+            ['id' => 77, 'name' => 'pdocu-' . ltrim($tag, 'v') . '.zip', 'size' => strlen($bytes), 'state' => 'uploaded',
+                'digest' => 'sha256:' . ($digest ?? hash('sha256', $bytes))],
+        ]];
+    }
 
     protected function setUp(): void
     {
@@ -66,7 +88,7 @@ final class UpdaterTest extends TestCase
             $this->requests[] = $url;
             $path = substr($url, strlen('https://api.github.com/repos/ploplu/pdocu'));
             if (preg_match('~^/commits/(.+)$~', $path, $m)) {
-                $sha = $m[1] === 'main' ? $this->head : $m[1];
+                $sha = $m[1] === 'main' || str_starts_with($m[1], 'v') ? $this->head : $m[1];
                 return [200, json_encode(['sha' => $sha, 'commit' => ['message' => "Version $sha\n\nbody",
                     'committer' => ['date' => '2026-11-28T10:00:00Z']]])];
             }
@@ -75,6 +97,16 @@ final class UpdaterTest extends TestCase
                     ['sha' => 'c1', 'commit' => ['message' => "First\n", 'author' => ['name' => 'Dev'], 'committer' => ['date' => 'd1']]],
                     ['sha' => 'c2', 'commit' => ['message' => 'Second', 'author' => ['name' => 'Dev'], 'committer' => ['date' => 'd2']]],
                 ]])];
+            }
+            if ($path === '/releases/latest' || preg_match('~^/releases/tags/~', $path)) {
+                return $this->release !== null ? [200, json_encode($this->release)] : [404, '{"message":"Not Found"}'];
+            }
+            if ($path === '/commits/v2.0.0' || $path === '/commits/v3.0.0') {
+                return [200, json_encode(['sha' => $this->head, 'commit' => ['message' => 'Release',
+                    'committer' => ['date' => '2026-11-28T10:00:00Z']]])];
+            }
+            if (preg_match('~^/releases/assets/(\d+)$~', $path, $m) && isset($this->assets[(int)$m[1]])) {
+                return [200, $this->assets[(int)$m[1]]];
             }
             if (preg_match('~^/contents/VERSION\?ref=(\w+)$~', $path, $m)) {
                 return $m[1] === self::B ? [200, "2.0.0\n"] : [404, '{"message":"Not Found"}'];
@@ -270,6 +302,82 @@ final class UpdaterTest extends TestCase
         self::assertSame('main', $i['ref']);
         $this->expectException(UpdateException::class);
         $this->updater()->rollback();
+    }
+
+    public function testReleasePackageBringsVendorWithoutComposer(): void
+    {
+        // shared hosting: no Composer, vendor/ uploaded once by FTP
+        $this->composerWorks = false;
+        $this->installVendor();
+        file_put_contents($this->root . '/vendor/old-lib.php', 'old');
+        $this->head = self::A;
+        $this->publishPackage('v2.0.0', $this->version('A', [
+            'VERSION' => '2.0.0',
+            'composer.lock' => '{"lock":2}',                 // changed — the package has the matching vendor/
+            'vendor/autoload.php' => '<?php // package autoload',
+            'vendor/lib/a.php' => 'a1',
+            'vendor/lib/gone.php' => 'gone',
+        ]));
+        $u = $this->updater(['ref' => 'release']);
+        $c = $u->check();
+        self::assertSame('v2.0.0', $c['latest']['ref']);
+        self::assertSame('pdocu-2.0.0.zip', $c['latest']['package']['name']);
+
+        $r = $u->update();
+        self::assertSame('package', $r['source']);
+        self::assertFalse($r['composer'], 'vendor/ comes with the package');
+        self::assertSame([], array_filter($this->commands, fn($x) => str_contains($x, 'install')));
+        self::assertSame('<?php // package autoload', file_get_contents($this->root . '/vendor/autoload.php'));
+        self::assertSame('a1', file_get_contents($this->root . '/vendor/lib/a.php'));
+        self::assertSame('old', file_get_contents($this->root . '/vendor/old-lib.php'), 'unknown files stay');
+        self::assertSame('2.0.0', $u->installed()['version']);
+
+        // next release drops a library file: it is deleted, the rest updated
+        $this->head = self::B;
+        $this->publishPackage('v3.0.0', $this->version('B', [
+            'VERSION' => '3.0.0',
+            'vendor/autoload.php' => '<?php // package autoload 3',
+            'vendor/lib/a.php' => 'a2',
+        ]));
+        $r = $u->update();
+        self::assertContains('vendor/lib/gone.php', $r['deleted']);
+        self::assertContains('vendor/lib/a.php', $r['changed']);
+        self::assertFileDoesNotExist($this->root . '/vendor/lib/gone.php');
+
+        // rollback restores vendor/ from the backup, still without Composer
+        $rb = $u->rollback();
+        self::assertSame(self::A, $rb['sha']);
+        self::assertSame('a1', file_get_contents($this->root . '/vendor/lib/a.php'));
+        self::assertSame('gone', file_get_contents($this->root . '/vendor/lib/gone.php'));
+        self::assertFalse($rb['composer']);
+    }
+
+    public function testPackageDigestAndRequiredPackage(): void
+    {
+        $this->installVendor();
+        $this->publishPackage('v2.0.0', $this->version('A', ['vendor/autoload.php' => 'x']), str_repeat('0', 64));
+        try {
+            $this->updater(['ref' => 'release'])->update();
+            self::fail('expected an exception');
+        } catch (UpdateException $e) {
+            self::assertStringContainsString('SHA-256', $e->getMessage());
+        }
+        self::assertSame('<?php // existing', file_get_contents($this->root . '/vendor/autoload.php'));
+
+        // source = package, but the branch has no release package
+        $this->zip($this->version('A'), self::A);
+        $this->expectExceptionMessage('no release package');
+        $this->updater(['ref' => 'main', 'source' => 'package'])->update();
+    }
+
+    public function testWebStatus(): void
+    {
+        $s = $this->updater(['web' => true])->webStatus();
+        self::assertTrue($s['enabled']);
+        self::assertSame([], $s['problems']);
+        self::assertFalse($this->updater()->webStatus()['enabled'], 'off by default');
+        mkdir($this->root . '/.git');
+        self::assertNotEmpty($this->updater(['web' => true])->webStatus()['problems']);
     }
 
     public function testPrivateRepositoryHint(): void

@@ -274,6 +274,22 @@ switch ($cmd) {
         echo $ok ? "All checks passed.\n" : "Some checks failed.\n";
         exit($ok ? 0 : 1);
 
+    case 'release:package':
+        // maintainers: build pdocu-<version>.zip (program + vendor/) for a GitHub release
+        try {
+            $composerCmd = (string)($config['updater']['composer'] ?? '') ?: 'composer';
+            $b = new Pdocu\Update\PackageBuilder($root, $composerCmd, (string)($config['updater']['git'] ?? 'git'), null,
+                static function (string $m): void { echo $m, "\n"; });
+            $out = is_string($opts['out'] ?? null) ? $opts['out'] : $root . '/build';
+            $r = $b->build($out, is_string($opts['ref'] ?? null) ? $opts['ref'] : 'HEAD');
+            printf("Package: %s\n  version %s · %d files · %s KB\n  sha256 %s\n", $r['file'], $r['version'], $r['files'],
+                number_format($r['size'] / 1024), $r['sha256']);
+            printf("Attach it to the release:  gh release upload v%s %s\n", $r['version'], $r['file']);
+        } catch (RuntimeException $e) {
+            fail($e->getMessage());
+        }
+        break;
+
     case 'update:check':
     case 'update':
     case 'update:rollback':
@@ -330,8 +346,9 @@ switch ($cmd) {
                     $short($r['from']), $short($r['to']), Pdocu\Version::parse((string)@file_get_contents($root . '/VERSION')) ?? '?');
                 $list('Commits', $r['commits'], 30);
             } else {
-                printf("%s %s (%s) → %s (%s): %s\n", $dry ? 'Dry run, nothing changed:' : 'Updated',
-                    $r['version_from'] ?? '?', $short($r['from']), $r['latest']['version'] ?? '?', $short($r['to']), $r['latest']['message']);
+                printf("%s %s (%s) → %s (%s): %s\n  source: %s\n", $dry ? 'Dry run, nothing changed:' : 'Updated',
+                    $r['version_from'] ?? '?', $short($r['from']), $r['latest']['version'] ?? '?', $short($r['to']), $r['latest']['message'],
+                    $r['source'] === 'package' ? 'release package ' . $r['latest']['package']['name'] . ' (vendor/ included)' : 'source archive');
                 $list('Added', $r['added']);
                 $list('Changed', $r['changed']);
                 $list('Deleted', $r['deleted']);
@@ -370,6 +387,8 @@ pdocu command line tool
   update [--dry-run] [--ref=main|v1.2.0|release] [--force] [--skip-composer]
                        (download and install it; backup of the replaced files)
   update:rollback      (restore the version before the last update)
+  release:package [--ref=HEAD] [--out=build]
+                       (maintainers: pdocu-<version>.zip with vendor/ for a GitHub release)
   import:typemill <typemill-dir> --site=<id> [--title="…"] [--host=docs.example.com] [--into=folder]
                   [--base-url=https://old-site.example.com] [--author=name] [--overwrite] [--users] [--no-attachments] [--dry-run]
 

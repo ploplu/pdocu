@@ -1,0 +1,52 @@
+# Builds the release package pdocu-<version>.zip (program + vendor/) and attaches it to the GitHub
+# release. Installations on shared hosting (no shell, no Composer) install and update from it.
+#
+# Runs when a release is published, or by hand: Actions → Release package → Run workflow (tag).
+name: Release package
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag, e.g. v1.2.0'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: mbstring, dom, simplexml, fileinfo, zip
+          tools: composer:v2
+
+      - name: VERSION must match the tag
+        run: |
+          v="$(head -n1 VERSION | tr -d '\r\n ')"
+          if [ "v$v" != "$TAG" ] && [ "$v" != "$TAG" ]; then
+            echo "::error::VERSION says $v, but the tag is $TAG"
+            exit 1
+          fi
+
+      - name: Install the CLI's own dependencies
+        run: composer install --no-dev --no-interaction --no-progress
+
+      - name: Build the package
+        run: php bin/pdocu.php release:package --ref=HEAD --out=build   # HEAD = the checked out tag
+
+      - name: Attach it to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" build/pdocu-*.zip --clobber
