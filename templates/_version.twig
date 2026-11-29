@@ -1,0 +1,8 @@
+{# program version in the footer; admins see the commit on hover and get a link to Admin → Update #}
+{% if app_version %}
+    {% if is_global_admin %}
+        <a class="app-version" href="{{ root_url('admin/update') }}"{% if app_commit %} title="{{ app_commit|slice(0, 7) }}"{% endif %}>pdocu {{ app_version }}</a>
+    {% else %}
+        <span class="app-version">pdocu {{ app_version }}</span>
+    {% endif %}
+{% endif %}

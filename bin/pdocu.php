@@ -242,8 +242,14 @@ switch ($cmd) {
         echo "Cache cleared: $data/cache\n";
         break;
 
+    case 'version':
+        $sha = Pdocu\Version::commit($data, $root);
+        printf("pdocu %s%s\n", Pdocu\Version::number($root), $sha !== null ? ' (' . substr($sha, 0, 7) . ')' : '');
+        break;
+
     case 'check':
         // after installing or updating: PHP, extensions and write access
+        printf("pdocu %s\n", Pdocu\Version::number($root));
         $ok = true;
         $line = static function (bool $good, string $what, string $hint = '') use (&$ok): void {
             $ok = $ok && $good;
@@ -290,8 +296,9 @@ switch ($cmd) {
 
             if ($cmd === 'update:check') {
                 $r = $updater->check($ref);
-                printf("Installed: %s (%s)\nLatest:    %s  %s  %s\n", $short($r['installed']['sha']), $r['installed']['mode'],
-                    $short($r['latest']['sha']), $r['latest']['date'], $r['latest']['message']);
+                printf("Installed: %-9s %s (%s)\nLatest:    %-9s %s  %s  %s\n",
+                    $r['installed']['version'] ?? '?', $short($r['installed']['sha']), $r['installed']['mode'],
+                    $r['latest']['version'] ?? '?', $short($r['latest']['sha']), $r['latest']['date'], $r['latest']['message']);
                 if (!$r['available']) {
                     echo "Up to date.\n";
                     exit(0);
@@ -319,11 +326,12 @@ switch ($cmd) {
                 break;
             }
             if ($r['mode'] === 'git') {
-                echo $dry ? "git checkout — would pull:\n" : sprintf("Updated the git checkout %s → %s:\n", $short($r['from']), $short($r['to']));
+                echo $dry ? "git checkout — would pull:\n" : sprintf("Updated the git checkout %s → %s (version %s):\n",
+                    $short($r['from']), $short($r['to']), Pdocu\Version::parse((string)@file_get_contents($root . '/VERSION')) ?? '?');
                 $list('Commits', $r['commits'], 30);
             } else {
-                printf("%s %s → %s (%s)\n", $dry ? 'Dry run, nothing changed:' : 'Updated', $short($r['from']), $short($r['to']),
-                    $r['latest']['message']);
+                printf("%s %s (%s) → %s (%s): %s\n", $dry ? 'Dry run, nothing changed:' : 'Updated',
+                    $r['version_from'] ?? '?', $short($r['from']), $r['latest']['version'] ?? '?', $short($r['to']), $r['latest']['message']);
                 $list('Added', $r['added']);
                 $list('Changed', $r['changed']);
                 $list('Deleted', $r['deleted']);
@@ -355,6 +363,7 @@ pdocu command line tool
   user:enable <username> | user:disable <username>
   user:delete <username>
   user:unlock
+  version              (installed version and commit)
   cache:clear          (after an update: compiled templates, PDF font cache)
   check                (PHP version, extensions, write access)
   update:check         (is a newer version on GitHub? exit code 10 = yes)

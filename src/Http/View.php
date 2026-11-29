@@ -73,6 +73,9 @@ final class View
             // local accounts enabled → sign-in page offering all methods, else straight to /login/
             'signin_path' => ($this->config['local_users']['enabled'] ?? true) ? 'signin' : 'login/',
             'flash' => $this->takeFlash(),
+            // footer: version number for everyone (config show_version), the exact commit only for admins
+            'app_version' => ($this->config['show_version'] ?? true) || $user->isGlobalAdmin() ? \Pdocu\Version::number() : null,
+            'app_commit' => $user->isGlobalAdmin() ? \Pdocu\Version::commit((string)($this->config['data_dir'] ?? '')) : null,
         ];
         return $this->twig->render($res->withStatus($status), $template, $data + $ctx);
     }

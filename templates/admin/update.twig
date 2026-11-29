@@ -12,9 +12,10 @@
         <div class="card-head"><h3>{{ icon('layers') }} {{ t('update_installed') }}</h3></div>
         <table class="table kv">
             <tr><th>{{ t('version') }}</th><td>
+                <strong>{{ installed.version ?? app_version }}</strong>
                 {% if installed and installed.sha %}
-                    <code>{{ installed.sha|slice(0, 7) }}</code>{% if installed.message %} · {{ installed.message }}{% endif %}
-                {% else %}<span class="muted">{{ t('update_unknown') }}</span>{% endif %}</td></tr>
+                    · <code>{{ installed.sha|slice(0, 7) }}</code>{% if installed.message %} · {{ installed.message }}{% endif %}
+                {% else %}· <span class="muted">{{ t('update_unknown') }}</span>{% endif %}</td></tr>
             {% if installed and installed.installed_at %}
                 <tr><th>{{ t('update_installed_at') }}</th><td>{{ installed.installed_at|iso_date }}</td></tr>
             {% endif %}
@@ -50,7 +51,7 @@
                     {% endif %}
                     <span class="muted small">· {{ t('update_checked_at', {date: last_check.checked_at|iso_date}) }}</span>
                 </p>
-                <p><code>{{ last_check.latest.sha|slice(0, 7) }}</code> · {{ last_check.latest.message }}
+                <p>{% if last_check.latest.version %}<strong>{{ last_check.latest.version }}</strong> · {% endif %}<code>{{ last_check.latest.sha|slice(0, 7) }}</code> · {{ last_check.latest.message }}
                     <span class="muted small">· {{ last_check.latest.date|iso_date }}</span></p>
                 {% if last_check.commits|length %}
                     <ul class="activity">

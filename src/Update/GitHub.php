@@ -76,6 +76,17 @@ final class GitHub
             'commits' => array_reverse($commits)];
     }
 
+    /** Content of one file at a commit (e.g. VERSION). */
+    public function file(string $path, string $sha): string
+    {
+        [$status, $body] = $this->request('/contents/' . implode('/', array_map('rawurlencode', explode('/', $path)))
+            . '?ref=' . rawurlencode($sha), 'application/vnd.github.raw+json');
+        if ($status !== 200) {
+            throw new UpdateException($this->errorText($status, $body, $path));
+        }
+        return $body;
+    }
+
     /** ZIP archive of the repository at a commit (one top-level folder "owner-repo-sha/"). */
     public function zipball(string $sha): string
     {

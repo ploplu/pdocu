@@ -76,6 +76,9 @@ final class UpdaterTest extends TestCase
                     ['sha' => 'c2', 'commit' => ['message' => 'Second', 'author' => ['name' => 'Dev'], 'committer' => ['date' => 'd2']]],
                 ]])];
             }
+            if (preg_match('~^/contents/VERSION\?ref=(\w+)$~', $path, $m)) {
+                return $m[1] === self::B ? [200, "2.0.0\n"] : [404, '{"message":"Not Found"}'];
+            }
             if (preg_match('~^/zipball/(\w+)$~', $path, $m) && isset($this->zips[$m[1]])) {
                 return [200, $this->zips[$m[1]]];
             }
@@ -231,6 +234,13 @@ final class UpdaterTest extends TestCase
         self::assertTrue($c['available']);
         self::assertSame(2, $c['ahead']);
         self::assertSame(['Second', 'First'], array_column($c['commits'], 'message'), 'newest first');
+        self::assertSame('2.0.0', $c['latest']['version'], 'VERSION of the newest commit');
+        self::assertNull($c['installed']['version'], 'fixture A has no VERSION file');
+
+        $this->zip($this->version('B', ['VERSION' => "v2.0.0\n"]), self::B);
+        $r = $u->update();
+        self::assertSame('2.0.0', $r['latest']['version']);
+        self::assertSame('2.0.0', $u->installed()['version']);
         self::assertSame(self::B, $u->lastCheck()['latest']['sha']);
     }
 

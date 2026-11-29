@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Pdocu\Update;
 
 use Pdocu\Util\AtomicFile;
+use Pdocu\Version;
 
 /**
  * Updates the program files of this installation from GitHub.
@@ -79,16 +80,18 @@ final class Updater
         return file_exists($this->root . '/.git');
     }
 
-    /** @return array{mode:string,sha:?string,ref:?string,date:?string,message:?string,installed_at:?string} */
+    /** @return array{mode:string,version:?string,sha:?string,ref:?string,date:?string,message:?string,installed_at:?string} */
     public function installed(): array
     {
+        $version = Version::parse((string)@file_get_contents($this->root . '/VERSION'));
         if ($this->isGitCheckout()) {
             [$sha, $branch] = $this->gitHead();
-            return ['mode' => 'git', 'sha' => $sha, 'ref' => $branch, 'date' => null, 'message' => null, 'installed_at' => null];
+            return ['mode' => 'git', 'version' => $version, 'sha' => $sha, 'ref' => $branch, 'date' => null, 'message' => null,
+                'installed_at' => null];
         }
         $s = $this->state();
-        return ['mode' => 'zip', 'sha' => $s['sha'] ?? null, 'ref' => $s['ref'] ?? null, 'date' => $s['date'] ?? null,
-            'message' => $s['message'] ?? null, 'installed_at' => $s['installed_at'] ?? null];
+        return ['mode' => 'zip', 'version' => $version, 'sha' => $s['sha'] ?? null, 'ref' => $s['ref'] ?? null,
+            'date' => $s['date'] ?? null, 'message' => $s['message'] ?? null, 'installed_at' => $s['installed_at'] ?? null];
     }
 
     /** Asks GitHub for the newest version and remembers the answer (Admin → Update shows it). */
@@ -96,6 +99,11 @@ final class Updater
     {
         $inst = $this->installed();
         $latest = $this->github->resolve($ref ?? $this->ref());
+        try {
+            $latest['version'] = Version::parse($this->github->file('VERSION', $latest['sha']));
+        } catch (UpdateException) {
+            $latest['version'] = null;               // older versions have no VERSION file
+        }
         $r = ['checked_at' => gmdate('Y-m-d\TH:i:s\Z'), 'repo' => $this->repo(), 'installed' => $inst, 'latest' => $latest,
             'available' => $inst['sha'] !== $latest['sha'], 'ahead' => null, 'commits' => []];
         if ($inst['sha'] !== null && $r['available']) {
@@ -144,6 +152,9 @@ final class Updater
 
             ($this->log)(sprintf('Downloading %s %s (%s) …', $this->repo(), $latest['ref'], substr($latest['sha'], 0, 7)));
             $files = $this->readArchive($this->github->zipball($latest['sha']));
+            $latest['version'] = Version::parse($files['VERSION'] ?? '');
+            $report['latest'] = $latest;
+            $report['version_from'] = Version::parse((string)@file_get_contents($this->root . '/VERSION'));
             $plan = $this->plan($files, $state);
             $report = array_merge($report, ['added' => $plan['add'], 'changed' => $plan['change'],
                 'deleted' => $plan['delete'], 'kept' => $plan['keep']]);
@@ -190,7 +201,8 @@ final class Updater
             $this->removeAside(array_merge($plan['add'], $plan['change'], $plan['keep']));
             $this->clearCaches();
             $this->saveState([
-                'repo' => $this->repo(), 'ref' => $latest['ref'], 'sha' => $latest['sha'], 'date' => $latest['date'],
+                'repo' => $this->repo(), 'ref' => $latest['ref'], 'version' => $latest['version'],
+                'sha' => $latest['sha'], 'date' => $latest['date'],
                 'message' => $latest['message'], 'installed_at' => gmdate('Y-m-d\TH:i:s\Z'),
                 'files' => array_map('sha1', $files),
             ]);
@@ -477,31 +489,10 @@ final class Updater
         return $report;
     }
 
-    /** @return array{0:?string,1:?string} commit SHA and branch of the checkout, read without running git */
+    /** @return array{0:?string,1:?string} */
     private function gitHead(): array
     {
-        $dir = $this->root . '/.git';
-        if (is_file($dir) && preg_match('/^gitdir:\s*(.+)$/m', (string)file_get_contents($dir), $m)) {
-            $dir = trim($m[1]);                       // worktree / submodule
-        }
-        $head = trim((string)@file_get_contents($dir . '/HEAD'));
-        if (preg_match('/^[0-9a-f]{40}$/', $head)) {
-            return [$head, null];
-        }
-        if (!preg_match('~^ref:\s*(refs/\S+)$~', $head, $m)) {
-            return [null, null];
-        }
-        $branch = preg_replace('~^refs/heads/~', '', $m[1]);
-        $sha = trim((string)@file_get_contents($dir . '/' . $m[1]));
-        if (!preg_match('/^[0-9a-f]{40}$/', $sha)) {
-            $sha = null;
-            foreach (@file($dir . '/packed-refs') ?: [] as $line) {
-                if (preg_match('~^([0-9a-f]{40}) (\S+)$~', trim($line), $p) && $p[2] === $m[1]) {
-                    $sha = $p[1];
-                }
-            }
-        }
-        return [$sha, $branch];
+        return \Pdocu\Version::gitHead($this->root);
     }
 
     // ---------------------------------------------------------------- composer, caches, helpers

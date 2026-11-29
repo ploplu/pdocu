@@ -7,6 +7,8 @@
 return [
     'app_name' => 'pdocu',
     'debug' => false,
+    // Version number (VERSION file) in the page footer. false = only global admins see it.
+    'show_version' => true,
 
     // null = auto-detect from SCRIPT_NAME (works for IIS applications / sub folders)
     'base_path' => null,

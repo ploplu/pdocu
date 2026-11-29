@@ -547,6 +547,19 @@ Put every change of your own in `config.local.php`, never in `config.php`, so up
 overwrite it. Give your own themes ids that aren't used by the bundled ones. The file formats
 stay compatible, so there is no migration step.
 
+### Version number
+
+The program version is kept in the file `VERSION` (for example `1.0.0`). It appears in the page
+footer as *pdocu 1.0.0*. Global admins see the exact commit when they hover over it, and the
+number links to Admin → Update. To show the number to global admins only, set
+`'show_version' => false` in `config.local.php`. `php bin/pdocu.php version` prints the
+version and the commit.
+
+**Releasing a version:** raise the number in `VERSION` (`1.1.0` for new features, `1.0.1` for
+fixes), commit and push. If servers should only get released versions, also create a tag and a
+GitHub release (`git tag v1.1.0 && git push --tags`, then *Releases → Draft a new release*),
+and set `updater.ref` to `'release'`.
+
 ### Built-in updater (recommended)
 
 pdocu updates itself from the GitHub repository set in `config.php → updater` (`repo`, `ref`).
