@@ -1,0 +1,87 @@
+# pdocu
+
+**A flat-file documentation system for teams.** Pages are plain Markdown files with a small XML
+descriptor, organised in folders. There is no database: the documentation is a folder you can back
+up, copy, diff or keep in git.
+
+pdocu runs on **Windows/IIS** as well as **Linux with Apache or nginx**. It picks up the user name
+from the web server's authentication (Windows authentication, Kerberos, a proxy header), so people
+sign in with their organisation account. Roles can come from Active Directory groups. Local
+accounts with a sign-in form are available too.
+
+![Reading a page](docs/screenshots/page.png)
+
+## Features
+
+- **Markdown editor with live preview.** Switch between Markdown and WYSIWYG. Pasted or dropped
+  screenshots are uploaded automatically, and files can be attached to pages.
+- **Wiki-style history.** Every save keeps a revision. You can compare any two revisions
+  side by side and restore old ones.
+- **Edit locks**, so two people don't overwrite each other's changes.
+- **Full-text search** with tag filters (`tag:network`), checked against each reader's access
+  rights.
+- **Several sites in one installation.** Each product or project gets its own content tree,
+  host name, theme, language and access rules.
+- **Roles:** public, reader, editor and admin. They are mapped from users, AD groups or local
+  accounts and can be raised per folder or page.
+- **Export** of a page or a whole folder as HTML, ZIP or PDF, with PDF layouts you configure.
+- **Themes and light/dark mode.** Seven built-in themes, and users can choose their own theme,
+  colour scheme and language (English, German, French).
+- **Typemill import**, which brings over pages, images, attachments and users.
+- **Built-in updater.** It installs new versions from GitHub, keeps a backup and can roll back.
+
+## Screenshots
+
+| | |
+|---|---|
+| ![Editor](docs/screenshots/editor.png) **Editor** with live preview, tags, version and access rules | ![Compare revisions](docs/screenshots/diff.png) **History:** compare two revisions |
+| ![Search](docs/screenshots/search.png) **Search** with tag filter | ![Themes](docs/screenshots/themes.png) **Themes** chosen per installation, site or user |
+| ![Dark mode](docs/screenshots/dark.png) **Dark mode** | |
+
+## Requirements
+
+- PHP 8.2 or newer with `mbstring`, `dom`, `simplexml`, `fileinfo` and `zip`. `gd` is optional
+  (images in PDFs), and so is `ldap` (Active Directory groups).
+- Composer
+- IIS 10 with URL Rewrite and FastCGI, Apache 2.4 with mod_rewrite, or nginx with PHP-FPM
+
+## Quick start
+
+```bash
+git clone https://github.com/ploplu/pdocu.git
+cd pdocu
+composer install --no-dev --optimize-autoloader
+cp config/roles.example.xml config/roles.xml        # add yourself as admin
+php bin/pdocu.php user:add admin --role=admin      # or use web-server / Windows authentication
+php bin/pdocu.php check                            # PHP version, extensions, write access
+```
+
+Point the web server's document root at `public/`. The web server account needs write access to
+`data/`. Put your own settings in `config/config.local.php`, never in `config/config.php`.
+
+To try it locally, run `composer serve` and open http://localhost:8080.
+
+## Updating
+
+```bash
+php bin/pdocu.php update:check     # newest version and its changes
+php bin/pdocu.php update           # install it (backup included)
+php bin/pdocu.php update:rollback  # back to the previous version
+```
+
+The updater only replaces program files. Content, users and settings stay untouched.
+
+## Documentation
+
+[docs/INSTALL.md](docs/INSTALL.md) covers web server setup (IIS, Apache, nginx), authentication
+and Active Directory, sites, roles, themes, PDF layouts, security, Typemill import, updating and
+backup.
+
+## Development
+
+```bash
+composer install
+vendor/bin/phpunit
+```
+
+The current version is in [`VERSION`](VERSION). Each release is tagged `vX.Y.Z`.
