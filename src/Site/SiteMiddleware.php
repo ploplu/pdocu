@@ -67,7 +67,7 @@ final class SiteMiddleware implements MiddlewareInterface
             $request = $request->withUri($uri->withPath($base . $m[2]));
         } elseif ($site = $registry->default()) {
             $this->ctx->set($site, '', 'default');
-        } elseif (!in_array($rel, self::GLOBAL_ROUTES, true) && !preg_match('#^/admin/(sites|settings|pdf|roles|users)(/|$)#', $rel) && !str_starts_with($rel, '/theme/')) {
+        } elseif (!in_array($rel, self::GLOBAL_ROUTES, true) && !preg_match('#^/admin/(sites|settings|pdf|roles|users|update)(/|$)#', $rel) && !str_starts_with($rel, '/theme/')) {
             return $this->responses->createResponse(302)->withHeader('Location', $base . '/start');
         }
 

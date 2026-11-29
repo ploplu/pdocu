@@ -26,13 +26,37 @@ final class AtomicFile
             throw new RuntimeException("Cannot write file: $path");
         }
         if (!@rename($tmp, $path)) {
-            // Windows may refuse to rename over a file held open by another process.
+            // Windows refuses to rename over (or delete) a file that is open elsewhere — e.g. the PHP script
+            // that is running right now. Moving the open file aside is allowed, though.
+            $aside = $path . '.' . bin2hex(random_bytes(4)) . self::ASIDE_SUFFIX;
+            if (@rename($path, $aside)) {
+                if (@rename($tmp, $path)) {
+                    @unlink($aside);           // fails while still open; removed later (removeAside)
+                    return;
+                }
+                @rename($aside, $path);
+            }
             @unlink($path);
             if (!@rename($tmp, $path)) {
                 @unlink($tmp);
                 throw new RuntimeException("Cannot replace file: $path");
             }
         }
+    }
+
+    public const ASIDE_SUFFIX = '.replaced';
+
+    /** Deletes copies that write() had to move aside because they were open at the time. */
+    public static function removeAside(string $path): void
+    {
+        foreach (glob(self::globQuote($path) . '.*' . self::ASIDE_SUFFIX) ?: [] as $f) {
+            @unlink($f);
+        }
+    }
+
+    private static function globQuote(string $s): string
+    {
+        return preg_replace('/[*?\[\]]/', '[$0]', $s);
     }
 
     public static function read(string $path): ?string

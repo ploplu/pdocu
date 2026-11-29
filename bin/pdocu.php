@@ -12,6 +12,7 @@ declare(strict_types=1);
  *   php bin/pdocu.php user:unlock            (clears all sign-in lockouts)
  *   php bin/pdocu.php cache:clear            (after an update)
  *   php bin/pdocu.php check                  (PHP, extensions, write access)
+ *   php bin/pdocu.php update:check | update [--dry-run] [--ref=…] [--force] [--skip-composer] | update:rollback
  *   php bin/pdocu.php import:typemill <typemill-dir> --site=<id> [--title=…] [--host=…] [--into=folder]
  *                     [--base-url=https://old.example.com] [--overwrite] [--users] [--no-attachments] [--dry-run]
  */
@@ -267,6 +268,83 @@ switch ($cmd) {
         echo $ok ? "All checks passed.\n" : "Some checks failed.\n";
         exit($ok ? 0 : 1);
 
+    case 'update:check':
+    case 'update':
+    case 'update:rollback':
+        try {
+            $updater = Pdocu\Update\Updater::fromConfig($root, $config, static function (string $m): void { echo $m, "\n"; });
+            $ref = isset($opts['ref']) && is_string($opts['ref']) ? $opts['ref'] : null;
+            $short = static fn(?string $sha): string => $sha !== null ? substr($sha, 0, 7) : 'unknown';
+            $list = static function (string $label, array $items, int $max = 15): void {
+                if ($items === []) {
+                    return;
+                }
+                printf("  %s (%d):\n", $label, count($items));
+                foreach (array_slice($items, 0, $max) as $i) {
+                    echo "    $i\n";
+                }
+                if (count($items) > $max) {
+                    printf("    … and %d more\n", count($items) - $max);
+                }
+            };
+
+            if ($cmd === 'update:check') {
+                $r = $updater->check($ref);
+                printf("Installed: %s (%s)\nLatest:    %s  %s  %s\n", $short($r['installed']['sha']), $r['installed']['mode'],
+                    $short($r['latest']['sha']), $r['latest']['date'], $r['latest']['message']);
+                if (!$r['available']) {
+                    echo "Up to date.\n";
+                    exit(0);
+                }
+                echo ($r['ahead'] !== null ? "Update available: {$r['ahead']} new commit(s)" : 'Update available') . "\n";
+                $list('Changes', array_map(fn($c) => substr($c['sha'], 0, 7) . '  ' . $c['message'], $r['commits']), 30);
+                echo "Install it with: php bin/pdocu.php update\n";
+                exit(10);   // scripts: 10 = update available
+            }
+
+            if ($cmd === 'update:rollback') {
+                $r = $updater->rollback(isset($opts['skip-composer']));
+                printf("Restored the version before the last update (%s): %d file(s) restored, %d removed%s.\n",
+                    $short($r['sha']), count($r['restored']), count($r['removed']), $r['composer'] ? ', composer install run' : '');
+                if ($r['failed'] !== []) {
+                    fail('Could not restore: ' . implode(', ', $r['failed']) . " — the files are in {$r['backup']}");
+                }
+                break;
+            }
+
+            $dry = isset($opts['dry-run']);
+            $r = $updater->update($dry, isset($opts['force']), isset($opts['skip-composer']), $ref);
+            if ($r['up_to_date']) {
+                printf("Already up to date (%s).\n", $short($r['from']));
+                break;
+            }
+            if ($r['mode'] === 'git') {
+                echo $dry ? "git checkout — would pull:\n" : sprintf("Updated the git checkout %s → %s:\n", $short($r['from']), $short($r['to']));
+                $list('Commits', $r['commits'], 30);
+            } else {
+                printf("%s %s → %s (%s)\n", $dry ? 'Dry run, nothing changed:' : 'Updated', $short($r['from']), $short($r['to']),
+                    $r['latest']['message']);
+                $list('Added', $r['added']);
+                $list('Changed', $r['changed']);
+                $list('Deleted', $r['deleted']);
+                $list('Kept local version (changed here) — compare with the *.new file', $r['kept']);
+                if ($r['backup']) {
+                    echo "  Backup of the replaced files: {$r['backup']}  (php bin/pdocu.php update:rollback)\n";
+                }
+            }
+            if ($r['composer']) {
+                echo $dry ? "  composer install will run (dependencies changed).\n" : "  composer install done.\n";
+            } elseif (isset($opts['skip-composer'])) {
+                echo "  composer skipped — run \"composer install --no-dev\" if composer.lock changed.\n";
+            }
+            if (!$dry) {
+                echo "Caches cleared. If PHP OPcache has validate_timestamps=0, recycle the app pool / reload PHP-FPM.\n";
+            }
+        } catch (RuntimeException $e) {          // UpdateException, file system errors
+            fail($e->getMessage());
+        }
+        break;
+
     default:
         echo <<<TXT
 pdocu command line tool
@@ -279,6 +357,10 @@ pdocu command line tool
   user:unlock
   cache:clear          (after an update: compiled templates, PDF font cache)
   check                (PHP version, extensions, write access)
+  update:check         (is a newer version on GitHub? exit code 10 = yes)
+  update [--dry-run] [--ref=main|v1.2.0|release] [--force] [--skip-composer]
+                       (download and install it; backup of the replaced files)
+  update:rollback      (restore the version before the last update)
   import:typemill <typemill-dir> --site=<id> [--title="…"] [--host=docs.example.com] [--into=folder]
                   [--base-url=https://old-site.example.com] [--author=name] [--overwrite] [--users] [--no-attachments] [--dry-run]
 

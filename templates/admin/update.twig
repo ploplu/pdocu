@@ -1,0 +1,86 @@
+{% extends 'layout.twig' %}
+{% block title %}{{ t('update') }}{% endblock %}
+{% block content %}
+    <h1>{{ t('admin') }}</h1>
+    {% include 'admin/_nav.twig' with {'active': 'update'} %}
+
+    {% if config_error %}
+        <div class="flash flash-error">{{ icon('alert') }}<div>{{ t('update_not_configured', {error: config_error}) }}</div></div>
+    {% endif %}
+
+    <div class="card">
+        <div class="card-head"><h3>{{ icon('layers') }} {{ t('update_installed') }}</h3></div>
+        <table class="table kv">
+            <tr><th>{{ t('version') }}</th><td>
+                {% if installed and installed.sha %}
+                    <code>{{ installed.sha|slice(0, 7) }}</code>{% if installed.message %} · {{ installed.message }}{% endif %}
+                {% else %}<span class="muted">{{ t('update_unknown') }}</span>{% endif %}</td></tr>
+            {% if installed and installed.installed_at %}
+                <tr><th>{{ t('update_installed_at') }}</th><td>{{ installed.installed_at|iso_date }}</td></tr>
+            {% endif %}
+            {% if installed %}
+                <tr><th>{{ t('update_mode') }}</th><td>{{ t('update_mode_' ~ installed.mode) }}</td></tr>
+            {% endif %}
+            <tr><th>{{ t('update_source') }}</th><td><code>github.com/{{ repo }}</code> · <code>{{ ref }}</code></td></tr>
+            <tr><th>{{ t('update_token') }}</th><td>{{ token_set ? t('update_token_set') : t('update_token_none') }}</td></tr>
+            <tr><th>{{ t('path_install') }}</th><td><code class="path">{{ install_dir }}</code></td></tr>
+        </table>
+    </div>
+
+    <div class="card">
+        <div class="card-head">
+            <h3>{{ icon('download') }} {{ t('update_available_title') }}</h3>
+            {% if not config_error %}
+                <form method="post" action="{{ root_url('admin/update/check') }}">
+                    <input type="hidden" name="_csrf" value="{{ csrf }}">
+                    <button class="btn small" type="submit">{{ icon('refresh') }} {{ t('update_check') }}</button>
+                </form>
+            {% endif %}
+        </div>
+        <div class="card-body">
+            {% if not last_check %}
+                <span class="muted">{{ t('update_never_checked') }}</span>
+            {% else %}
+                <p>
+                    {% if last_check.available %}
+                        <span class="badge badge-accent">{{ t('update_available') }}</span>
+                        {% if last_check.ahead %}{{ t('update_commits', {n: last_check.ahead}) }}{% endif %}
+                    {% else %}
+                        <span class="badge badge-ok">{{ t('update_up_to_date') }}</span>
+                    {% endif %}
+                    <span class="muted small">· {{ t('update_checked_at', {date: last_check.checked_at|iso_date}) }}</span>
+                </p>
+                <p><code>{{ last_check.latest.sha|slice(0, 7) }}</code> · {{ last_check.latest.message }}
+                    <span class="muted small">· {{ last_check.latest.date|iso_date }}</span></p>
+                {% if last_check.commits|length %}
+                    <ul class="activity">
+                        {% for c in last_check.commits %}
+                            <li><time>{{ c.date|iso_date }}</time><code>{{ c.sha|slice(0, 7) }}</code>{{ c.message }}
+                                <span class="muted">{{ c.author }}</span></li>
+                        {% endfor %}
+                    </ul>
+                {% endif %}
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-head"><h3>{{ icon('terminal') }} {{ t('update_how') }}</h3></div>
+        <div class="card-body">
+            <p>{{ t('update_how_text') }}</p>
+            <pre class="cmd"><code>cd {{ install_dir }}
+php bin/pdocu.php update --dry-run
+php bin/pdocu.php update</code></pre>
+            <p class="hint">{{ t('update_how_hint') }}</p>
+            {% if backups|length %}
+                <h4>{{ t('update_backups') }}</h4>
+                <ul class="path-list">
+                    {% for b in backups %}
+                        <li><code class="path">{{ b.file }}</code> <span class="muted small">{{ b.time|date('Y-m-d H:i') }}</span></li>
+                    {% endfor %}
+                </ul>
+                <pre class="cmd"><code>php bin/pdocu.php update:rollback</code></pre>
+            {% endif %}
+        </div>
+    </div>
+{% endblock %}

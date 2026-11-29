@@ -11,6 +11,18 @@ if (PHP_SAPI === 'cli-server') {
 }
 
 $root = str_replace('\\', '/', dirname(__DIR__));   // forward slashes on Windows too
+
+// "bin/pdocu.php update" is replacing program files right now (a flag older than 15 min = crashed update, ignored)
+if (is_file($root . '/.maintenance') && filemtime($root . '/.maintenance') > time() - 900) {
+    http_response_code(503);
+    header('Retry-After: 30');
+    header('Content-Type: text/html; charset=utf-8');
+    header('Cache-Control: no-store');
+    echo '<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="15"><title>Updating</title>'
+        . '<p style="font:16px system-ui,sans-serif;margin:3em auto;max-width:30em">This documentation is being updated. '
+        . 'It will be back in a moment.</p>';
+    exit;
+}
 require $root . '/vendor/autoload.php';
 
 Pdocu\App::create($root)->run();

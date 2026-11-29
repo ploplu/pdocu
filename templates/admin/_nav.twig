@@ -7,5 +7,6 @@
         <a href="{{ root_url('admin/roles') }}" class="{{ active == 'roles' ? 'active' : '' }}">{{ icon('users') }} {{ t('role_mapping') }}</a>
         <a href="{{ root_url('admin/pdf') }}" class="{{ active == 'pdf' ? 'active' : '' }}">{{ icon('printer') }} {{ t('pdf_layouts') }}</a>
         <a href="{{ root_url('admin/settings') }}" class="{{ active == 'settings' ? 'active' : '' }}">{{ icon('settings') }} {{ t('settings') }}</a>
+        <a href="{{ root_url('admin/update') }}" class="{{ active == 'update' ? 'active' : '' }}">{{ icon('download') }} {{ t('update') }}</a>
     {% endif %}
 </nav>

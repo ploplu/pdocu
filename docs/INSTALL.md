@@ -547,11 +547,70 @@ Put every change of your own in `config.local.php`, never in `config.php`, so up
 overwrite it. Give your own themes ids that aren't used by the bundled ones. The file formats
 stay compatible, so there is no migration step.
 
+### Built-in updater (recommended)
+
+pdocu updates itself from the GitHub repository set in `config.php → updater` (`repo`, `ref`).
+On the server, in the installation folder, run it with an account that may write the program files:
+
+```bash
+php bin/pdocu.php update:check            # installed vs. newest version, list of changes (exit code 10 = update available)
+php bin/pdocu.php update --dry-run        # what would be added / changed / deleted
+php bin/pdocu.php update                  # install it
+php bin/pdocu.php update:rollback         # back to the version before the last update
+```
+
+What `update` does:
+
+1. It asks GitHub which commit `ref` points to. That can be a branch (`main`), a tag (`v1.2.0`)
+   or `release` (the newest published release). `--ref=…` overrides it for one run, and
+   `--force` reinstalls the current version.
+2. It downloads that version as a ZIP archive and checks that the archive really is pdocu.
+3. It writes **program files only**. It never touches `data/` (except `data/web.config`),
+   `vendor/`, `config.local.php`, `sites.xml`, `roles.xml`, `settings.json` or
+   `pdf-layouts.xml`. Files that the new version no longer contains are deleted.
+4. It treats **server configuration that you changed** (`public/web.config`,
+   `public/.htaccess`, `config/`/`bin/`/`data/` `web.config` and `.htaccess`) separately: it
+   keeps your copy and writes the new one beside it as `*.new` for you to compare. On the very
+   first update there is no record yet of what was installed, so every differing copy of these
+   files is treated as changed.
+5. It runs **`composer install --no-dev`** when `composer.lock` changed. Before any file is
+   replaced, it checks that Composer runs. Set `updater.composer` (for example
+   `'php C:/tools/composer.phar'`), or put `composer.phar` into the installation folder. If
+   Composer is not available, use `--skip-composer` and copy `vendor/` yourself.
+6. It **backs up** every file it replaces or deletes to `data/update/backups/`, keeping the
+   last 5. If something fails halfway, it restores the previous files automatically.
+   `update:rollback` does the same later.
+7. While files are being replaced, visitors get a short *"being updated"* page with status 503.
+   Afterwards it clears the caches.
+
+**Private repository:** create a fine-grained token on GitHub (*Settings → Developer settings →
+Fine-grained tokens*, only this repository, *Contents: read-only*). Put it in
+`config.local.php`:
+
+```php
+'updater' => ['token' => 'github_pat_…'],
+```
+
+You can also set the environment variable `PDOCU_GITHUB_TOKEN` for the shell that runs the
+update. The **Admin → Update** page reads `config.local.php` only, so put the token there if
+you want that page to check for updates too.
+
+**Admin → Update** (global admins) shows the installed version and checks GitHub for a newer
+one, with the list of changes. Installing is always done with the command above: the web
+server account normally may not write the program files, and it shouldn't.
+
+**Git checkouts:** if the installation folder contains `.git`, `update` runs
+`git pull --ff-only` instead of downloading. It also runs Composer when `composer.lock`
+changed and clears the caches. Git uses its own credentials. To go back, use
+`git reset --hard <commit>`.
+
+### Manual update
+
 **1. Back up** `data/` and `config/` (see [Backup](#backup)).
 
 **2. Copy the new program files.** Choose one of these:
 
-- **Git** (recommended): on the server, `git clone` once, then `git pull` for each update.
+- **Git:** on the server, `git clone` once, then `git pull` for each update.
   The repository contains the program only. Its `.gitignore` leaves out everything the
   installation keeps (all of `data/`, `config.local.php`, `sites.xml`, `roles.xml`,
   `settings.json`, `pdf-layouts.xml`, `vendor/`), so a pull never touches content or what

@@ -88,6 +88,20 @@ return [
         'lockout_seconds' => 900,      // doubles with every further lockout (max ×8)
     ],
 
+    // Program updates from GitHub: php bin/pdocu.php update:check | update | update:rollback (Admin → Update shows the status)
+    'updater' => [
+        'repo' => 'ploplu/pdocu',
+        'ref' => 'main',              // branch, tag (v1.2.0) or 'release' = newest published GitHub release
+        // Needed for a private repository: fine-grained token with "Contents: read-only" on this repository.
+        // Put it into config.local.php — or set the environment variable PDOCU_GITHUB_TOKEN.
+        'token' => null,
+        // Runs "composer install" when composer.lock changed. null = composer.phar in the installation
+        // folder if present, else "composer" on PATH. Example: 'php C:/tools/composer.phar'
+        'composer' => null,
+        'git' => 'git',               // used when the installation is a git checkout (update = git pull --ff-only)
+        'keep_backups' => 5,          // data/update/backups: replaced files of the last updates
+    ],
+
     'ldap' => [
         'enabled' => false,
         'uri' => 'ldap://dc01.corp.example:389',  // ldaps://… for TLS

@@ -19,3 +19,7 @@
 /data/*
 # … except the deny rule that protects data/ on IIS
 !/data/web.config
+
+# updater: maintenance flag and a local Composer
+/.maintenance
+/composer.phar

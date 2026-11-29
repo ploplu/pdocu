@@ -454,3 +454,6 @@ code.path { font-size: .78rem; word-break: break-all; background: none; padding:
 .att-row-error .att-meta { color: var(--danger); }
 .attachment-list li.att-removed { opacity: .5; }
 .attachment-list li.att-removed input[type=text] { text-decoration: line-through; }
+
+/* Admin → Update */
+pre.cmd { background: var(--bg-subtle); border: 1px solid var(--border); padding: 10px 14px; border-radius: var(--radius); overflow: auto; font-size: .85rem; line-height: 1.5; }
