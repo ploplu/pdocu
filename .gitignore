@@ -26,3 +26,6 @@
 
 # release packages (php bin/pdocu.php release:package)
 /build/
+
+# … except the Apache deny rule
+!/data/.htaccess

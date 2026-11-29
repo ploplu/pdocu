@@ -1,0 +1,13 @@
+# pdocu in a sub-folder of the web space (shared hosting, e.g. example.com/docs/):
+# every request goes into public/ — config/, data/, src/, vendor/ … are never served.
+# Not used when the web server's document root points at public/ (the recommended setup).
+Options -Indexes
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^public/ - [L]
+    RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>
+# without mod_rewrite nothing here may be served
+<IfModule !mod_rewrite.c>
+    Require all denied
+</IfModule>

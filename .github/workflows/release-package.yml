@@ -46,7 +46,10 @@ jobs:
       - name: Build the package
         run: php bin/pdocu.php release:package --ref=HEAD --out=build   # HEAD = the checked out tag
 
-      - name: Attach it to the release
+      - name: Attach it (and the one-file installer) to the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$TAG" build/pdocu-*.zip --clobber
+        run: |
+          files="build/pdocu-*.zip"
+          if [ -f installer/pdocu-install.php ]; then files="$files installer/pdocu-install.php"; fi
+          gh release upload "$TAG" $files --clobber

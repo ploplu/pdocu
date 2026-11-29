@@ -77,6 +77,11 @@ final class PackageBuilder
             if (!is_file($dir . '/vendor/autoload.php')) {
                 throw new UpdateException('composer install produced no vendor/autoload.php');
             }
+            // installed inside the web space (shared hosting): libraries are never served directly
+            file_put_contents($dir . '/vendor/.htaccess', "# Never served by the web server (pdocu serves only public/).\nRequire all denied\n");
+            // the one-file installer is published separately; it has no place in an installation
+            @unlink($dir . '/installer/pdocu-install.php');
+            @rmdir($dir . '/installer');
 
             AtomicFile::ensureDir($outDir);
             $file = rtrim(str_replace('\\', '/', $outDir), '/') . '/' . $name . '.zip';

@@ -82,6 +82,14 @@ final class App
         }
         // dirname() returns "\" on Windows for "/index.php", so normalize again.
         $dir = rtrim(str_replace('\\', '/', dirname($script)), '/.');
+        // Installed in a sub-folder whose .htaccess routes everything into public/ (shared hosting):
+        // the script is /docs/public/index.php, but the visitor's URLs are /docs/… without "public".
+        if (str_ends_with($dir, '/public')) {
+            $uri = (string)parse_url((string)($server['REQUEST_URI'] ?? ''), PHP_URL_PATH);
+            if ($uri !== $dir && !str_starts_with($uri, $dir . '/')) {
+                $dir = substr($dir, 0, -strlen('/public'));
+            }
+        }
         return $dir === '' || $dir === '/' ? '' : $dir;
     }
 
@@ -174,6 +182,9 @@ final class App
                 $c->get(View::class), $c->get(LocalUserStore::class), $c->get(LoginThrottle::class), $config,
                 $c->get(UserPreferences::class), $c->get(ThemeRegistry::class), $c->get(Settings::class)),
             UserPreferences::class => fn() => new UserPreferences($data . '/auth/preferences.json'),
+            \Pdocu\Setup\Setup::class => fn() => new \Pdocu\Setup\Setup($root, $config),
+            \Pdocu\Controller\SetupController::class => fn(C $c) => new \Pdocu\Controller\SetupController($basePath,
+                $c->get(\Pdocu\Setup\Setup::class), $c->get(View::class), $c->get(Translator::class), $config),
             \Pdocu\Auth\MagicLinkStore::class => fn() => new \Pdocu\Auth\MagicLinkStore($data . '/auth/magic-links.json'),
             \Pdocu\Controller\MagicLinkController::class => fn(C $c) => new \Pdocu\Controller\MagicLinkController($link($c),
                 $c->get(SiteContext::class), $c->get(\Pdocu\Auth\MagicLinkStore::class), $c->get(Acl::class),
@@ -207,6 +218,8 @@ final class App
         $app->add(new CsrfMiddleware());
         $app->add(new AuthMiddleware($container));
         $app->add(new SiteMiddleware($container->get(SiteContext::class), $app->getResponseFactory()));
+        // a fresh installation (no configuration yet) answers with the setup wizard
+        $app->add(new \Pdocu\Setup\SetupMiddleware($container->get(\Pdocu\Setup\Setup::class), $basePath, $app->getResponseFactory()));
         $session = (array)($config['session'] ?? []);
         $app->add(new SessionMiddleware($basePath,
             isset($config['session_dir']) ? (string)$config['session_dir'] : null,
@@ -255,6 +268,9 @@ final class App
         $app->post('/logout', [AuthController::class, 'logout']);
 
         $app->get('/start', [SitesController::class, 'start']);
+        $app->get('/setup', [\Pdocu\Controller\SetupController::class, 'form']);
+        $app->post('/setup', [\Pdocu\Controller\SetupController::class, 'install']);
+        $app->post('/setup/code', [\Pdocu\Controller\SetupController::class, 'code']);
         $app->get('/access/{token:[A-Za-z0-9_-]{32}}', [\Pdocu\Controller\MagicLinkController::class, 'access']);
         $app->post('/access/end', [\Pdocu\Controller\MagicLinkController::class, 'end']);
         $app->get('/theme/{id}/{file:.+}', [ThemeController::class, 'asset']);

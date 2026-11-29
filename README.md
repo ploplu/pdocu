@@ -63,6 +63,10 @@ Point the web server's document root at `public/`. The web server account needs 
 
 To try it locally, run `composer serve` and open http://localhost:8080.
 
+A fresh installation without configuration opens a **setup wizard** in the browser. It asks
+for the name, the first site, who may read it, the administrator account and the update
+settings.
+
 ## Updating
 
 ```bash
@@ -73,10 +77,16 @@ php bin/pdocu.php update:rollback  # back to the previous version
 
 The updater only replaces program files. Content, users and settings stay untouched.
 
-**Shared hosting** without shell access or Composer is supported too. Download the release
-package `pdocu-x.y.z.zip` (it includes `vendor/`) from
-[Releases](https://github.com/ploplu/pdocu/releases) and upload it by FTP. Then install later
-updates with one click in Admin → Update. See
+**Shared hosting** without shell access or Composer is supported too:
+
+1. Upload the one-file installer `pdocu-install.php` from
+   [Releases](https://github.com/ploplu/pdocu/releases/latest) into an empty folder and open it
+   in the browser. It downloads and unpacks the release package, which includes `vendor/`.
+2. The setup wizard takes over.
+3. Later updates are one click in Admin → Update.
+
+pdocu can live in a sub-folder of the web space; its `.htaccess` files keep everything except
+`public/` unreachable. See
 [docs/INSTALL.md → Shared hosting](docs/INSTALL.md#shared-hosting-no-shell-no-composer).
 
 Changes per version are listed in [CHANGELOG.md](CHANGELOG.md).

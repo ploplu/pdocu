@@ -1,0 +1,2 @@
+# Never served by the web server (pdocu serves only public/).
+Require all denied

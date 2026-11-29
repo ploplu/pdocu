@@ -6,6 +6,31 @@ and version numbers follow [Semantic Versioning](https://semver.org/): 1.**2**.0
 
 ## [Unreleased]
 
+## [1.4.0] – 2026-11-29
+
+### Added
+- **One-file installer** `pdocu-install.php` (attached to every release). Upload it into an empty
+  folder and open it: it checks PHP, downloads the newest release package (SHA-256 checked),
+  unpacks it and deletes itself.
+- **Setup wizard** (`/setup`) for fresh installations:
+  - protected by a one-time code from `data/setup-code.txt`, which gets a new code after five
+    wrong attempts;
+  - checks the requirements;
+  - asks for the name, the first site and its read access, the language, the administrator
+    account, a GitHub token and browser updates;
+  - writes `config.local.php`, `sites.xml` and `roles.xml`, creates the site with a home page
+    and signs the admin in.
+  - Existing installations are never redirected to it.
+
+### Fixed
+- **Installations inside the web space** (e.g. `public_html/docs/`) no longer expose internal
+  files:
+  - a root `.htaccess` routes every request into `public/`;
+  - `data/`, `src/`, `vendor/`, `templates/`, `lang/`, `themes/`, `tests/` and `docs/` carry
+    their own `Require all denied`. Before, only `config/` and `bin/` did, so `data/` could be
+    downloaded when the document root wasn't `public/`.
+- The base path is detected in such sub-folders (`/docs`, not `/docs/public`).
+
 ## [1.3.0] – 2026-11-29
 
 ### Added
@@ -83,7 +108,8 @@ First version.
 - Typemill import: pages, images, attachments and users.
 - Runs on IIS, Apache and nginx. Paths use forward slashes on Windows and Linux.
 
-[Unreleased]: https://github.com/ploplu/pdocu/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/ploplu/pdocu/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/ploplu/pdocu/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/ploplu/pdocu/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/ploplu/pdocu/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/ploplu/pdocu/compare/81d0833...v1.1.0

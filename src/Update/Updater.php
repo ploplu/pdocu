@@ -24,11 +24,11 @@ final class Updater
 {
     /** Server configuration that installations often adapt: a locally changed copy is kept, the new one written as *.new */
     public const KEEP_LOCAL = ['public/web.config', 'public/.htaccess', 'config/web.config', 'config/.htaccess',
-        'bin/.htaccess', 'data/web.config'];
+        'bin/.htaccess', 'data/web.config', 'data/.htaccess', '.htaccess'];
     /** Never written or deleted (local configuration, data, dependencies, VCS) */
     private const NEVER = ['config/config.local.php', 'config/roles.xml', 'config/roles.dev.xml', 'config/sites.xml',
         'config/settings.json', 'config/pdf-layouts.xml', '.maintenance', 'composer.phar'];
-    private const NEVER_PREFIX = ['vendor/', 'data/', '.git/', '.github/', '.idea/'];
+    private const NEVER_PREFIX = ['vendor/', 'data/', '.git/', '.github/', '.idea/', 'installer/'];
     /** A maintenance flag older than this is ignored by public/index.php (crashed update) */
     public const MAINTENANCE_TTL = 900;
     private const BACKUP_META = '.pdocu-backup.json';
@@ -430,7 +430,7 @@ final class Updater
     /** $vendor: vendor/ is managed by the updater (installed from a release package). */
     private static function excluded(string $rel, bool $vendor = false): bool
     {
-        if ($rel === 'data/web.config' || ($vendor && str_starts_with($rel, 'vendor/'))) {
+        if ($rel === 'data/web.config' || $rel === 'data/.htaccess' || ($vendor && str_starts_with($rel, 'vendor/'))) {
             return false;
         }
         if (in_array($rel, self::NEVER, true)) {

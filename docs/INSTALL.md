@@ -684,30 +684,60 @@ changed and clears the caches. Git uses its own credentials. To go back, use
 ### Shared hosting (no shell, no Composer)
 
 Many hosting plans only offer FTP and a web panel. There is no SSH, Composer or git, and often
-PHP's `proc_open()` is disabled. pdocu works there with the **release package**, which already
-contains `vendor/`, and with updates installed from **Admin → Update**.
+PHP's `proc_open()` is disabled. pdocu still works there. It comes with a one-file installer, a
+setup wizard in the browser and updates from **Admin → Update**.
 
-**Install:**
+**Install with the one-file installer (recommended):**
 
-1. Download `pdocu-x.y.z.zip` from the
-   [GitHub releases](https://github.com/ploplu/pdocu/releases). Take the package, not
-   "Source code".
-2. Unpack it and upload the folder by FTP.
-3. Point the domain's document root at `public/`. If the panel doesn't allow that, ask the
-   host, or put pdocu in a sub-folder and protect `config/`, `data/`, `bin/` and `src/` (the
-   shipped `.htaccess` files do this for Apache).
-4. Create `config/config.local.php` and `config/roles.xml` as described under [Setup](#setup).
-5. **Create the first admin.** Local accounts are the simplest way to sign in on shared hosting.
-   There are two ways to create the first one without shell access on the host:
-   - **On your own computer, before uploading:** if PHP is installed there, run
-     `php bin/pdocu.php user:add admin --role=admin` in the unpacked folder. Upload the
-     resulting `data/auth/users.json` along with the rest. Further accounts can then be created
-     under Admin → Users.
-   - **Through the hosting panel:** many panels can protect a folder with a password. The web
-     server then reports the user name (`REMOTE_USER`). Map that name to admin in
-     `config/roles.xml`.
+1. Choose **PHP 8.2 or newer** in the hosting panel.
+2. Download `pdocu-install.php` from the
+   [newest release](https://github.com/ploplu/pdocu/releases/latest).
+3. Upload **only this file** into the empty folder that should hold pdocu, e.g.
+   `public_html/docs/`. Then open it in the browser: `https://example.com/docs/pdocu-install.php`.
+4. Check the requirements it lists. While the repository is private, enter a GitHub token
+   ("Contents: read-only"). Then click **Download and install**.
+   - The installer downloads the newest release package, which includes `vendor/`, and checks
+     its SHA-256 digest.
+   - It unpacks the package into the folder and deletes itself.
+5. Open the folder (`https://example.com/docs/`). The **setup wizard** starts.
+   - To prove that the installation is yours, enter the one-time code from
+     `data/setup-code.txt`. Open that file with FTP or the panel's file manager. After five
+     wrong attempts the file gets a new code.
+   - Then enter the name of the documentation, the first site, who may read it (everybody, or
+     signed-in users and guest links) and the language.
+   - Next, create the administrator account. Optionally enter the GitHub token for updates,
+     which the installer passes on, and choose whether updates may be installed from the
+     browser.
+   - **Install** writes `config/config.local.php`, `config/sites.xml` and `config/roles.xml`
+     and creates the first site with a home page and the admin account. It then signs you in.
 
-**Turn on updates from the browser** in `config/config.local.php`:
+The wizard only appears on a fresh installation: no `config.local.php`, `roles.xml`,
+`sites.xml` or local accounts yet. Existing installations are never redirected to it.
+
+**Installing without the installer:** download `pdocu-x.y.z.zip` (the package, not "Source
+code"). Upload it, unpack it with the panel's file manager, and open the folder. The setup
+wizard starts the same way.
+
+**Sub-folders are safe.** pdocu can sit inside the web space, e.g. `public_html/docs/`, without
+the document root pointing at `public/`:
+
+- The `.htaccess` in the pdocu folder routes every request into `public/`.
+- `config/`, `data/`, `src/`, `vendor/`, `templates/`, `lang/`, `themes/`, `bin/` and `docs/`
+  carry their own `Require all denied` in case the routing is ever bypassed.
+- pdocu detects the sub-folder by itself and builds clean addresses such as
+  `example.com/docs/p/…`, without `/public`. No `base_path` setting is needed.
+- The installer keeps what the host had in an existing `.htaccess`, such as the line that
+  selects the PHP version.
+
+On hosts without Apache `.htaccess` support (nginx, IIS), point the domain or sub-domain at
+`public/`.
+
+After installing, check that `https://example.com/docs/data/setup-code.txt` and
+`…/config/config.php` answer with 403 or 404.
+
+**Updates from the browser:** if you enabled them in the wizard, Admin → Update shows
+**Install x.y.z** when a newer release exists. Otherwise, set them in
+`config/config.local.php`:
 
 ```php
 'updater' => [
@@ -718,8 +748,7 @@ contains `vendor/`, and with updates installed from **Admin → Update**.
 ],
 ```
 
-Admin → Update now shows **Install x.y.z** when a newer release exists. The update runs in the
-browser request:
+The update runs in the browser request:
 
 - It downloads the package and checks its digest.
 - It saves the files it replaces to `data/update/backups/` and puts the new ones in place.
@@ -740,7 +769,8 @@ PHP libraries, installed with `composer install --no-dev`). It doesn't contain t
 screenshots. Everything is in one folder `pdocu-x.y.z/`.
 
 - **Built automatically:** when a GitHub release is published, the workflow
-  `.github/workflows/release-package.yml` builds the package and attaches it to the release.
+  `.github/workflows/release-package.yml` builds the package and attaches it to the release,
+  together with the one-file installer `pdocu-install.php`.
   It refuses to run when `VERSION` doesn't match the tag. For an existing release, run it by
   hand: *Actions → Release package → Run workflow*, with the tag.
 - **Built by hand** (in a git checkout, with Composer):

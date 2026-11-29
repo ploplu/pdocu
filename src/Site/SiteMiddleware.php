@@ -21,7 +21,7 @@ use Slim\Exception\HttpNotFoundException;
 final class SiteMiddleware implements MiddlewareInterface
 {
     /** routes that work without a site */
-    private const GLOBAL_ROUTES = ['/start', '/search', '/login', '/login/', '/logout', '/signin', '/account', '/account/preferences'];
+    private const GLOBAL_ROUTES = ['/start', '/search', '/login', '/login/', '/logout', '/signin', '/account', '/account/preferences', '/setup', '/setup/code'];
 
     public function __construct(
         private readonly SiteContext $ctx,

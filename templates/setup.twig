@@ -1,0 +1,113 @@
+{% macro err(errors, field, min_pw) %}{% for e in errors[field] ?? [] %}<div class="field-error">{{ t(e, {min: min_pw}) }}</div>{% endfor %}{% endmacro %}
+<!doctype html>
+<html lang="{{ lang }}" data-scheme="light" data-scheme-pref="auto">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>{{ t('setup_title') }} · pdocu</title>
+    <script src="{{ asset('js/scheme.js') }}"></script>
+    <link rel="stylesheet" href="{{ asset('css/app.css') }}">
+</head>
+<body class="setup-page">
+<main class="setup">
+    <div class="setup-brand"><span class="brand-mark">{{ icon('book') }}</span> pdocu <span class="muted">{{ app_version }}</span></div>
+    <h1>{{ t('setup_title') }}</h1>
+    <p class="muted">{{ t('setup_intro') }}</p>
+
+    {% if error %}<div class="flash flash-error">{{ icon('alert') }}<div>{{ error }}</div></div>{% endif %}
+
+    <div class="card">
+        <div class="card-head"><h3>{{ icon('check') }} {{ t('setup_checks') }}</h3></div>
+        <ul class="setup-checks">
+            {% for c in checks %}
+                <li class="{{ c.ok ? 'ok' : (c.required ? 'fail' : 'warn') }}">
+                    {{ icon(c.ok ? 'check' : (c.required ? 'x' : 'alert')) }}
+                    <span>{{ c.label }}{% if c.detail %} <small class="muted">{{ c.detail }}</small>{% endif %}</span>
+                    {% if not c.ok %}<em>{{ c.required ? t('setup_required') : t('setup_optional') }}</em>{% endif %}
+                </li>
+            {% endfor %}
+        </ul>
+        {% if not checks_ok %}<div class="card-body"><div class="flash flash-error">{{ icon('alert') }}<div>{{ t('setup_checks_fail') }}</div></div></div>{% endif %}
+    </div>
+
+    {% if not unlocked %}
+        <div class="card">
+            <div class="card-head"><h3>{{ icon('lock') }} {{ t('setup_code_title') }}</h3></div>
+            <div class="card-body">
+                <p>{{ t('setup_code_text') }}</p>
+                <p><code class="setup-code-file">data/setup-code.txt</code><br>
+                    <small class="muted">{{ code_file }}</small></p>
+                <form method="post" action="{{ root_url('setup/code') }}" class="setup-code">
+                    <input type="hidden" name="_csrf" value="{{ csrf }}">
+                    <input type="text" name="code" required autocomplete="off" autofocus placeholder="XXXX-XXXX" maxlength="12" spellcheck="false">
+                    <button class="btn primary" type="submit" {% if not checks_ok %}disabled{% endif %}>{{ t('setup_continue') }}</button>
+                </form>
+                <p class="hint">{{ t('setup_code_hint') }}</p>
+            </div>
+        </div>
+    {% else %}
+        <form method="post" action="{{ root_url('setup') }}" class="setup-form" data-busy="{{ t('setup_installing') }}">
+            <input type="hidden" name="_csrf" value="{{ csrf }}">
+
+            <div class="card">
+                <div class="card-head"><h3>{{ icon('book') }} {{ t('setup_docs') }}</h3></div>
+                <div class="card-body setup-grid">
+                    <label>{{ t('setup_app_name') }}
+                        <input type="text" name="app_name" required maxlength="120" value="{{ v.app_name ?? 'Documentation' }}">
+                        <small class="muted">{{ t('setup_app_name_hint') }}</small>
+                        {{ _self.err(errors, 'app_name', min_pw) }}</label>
+                    <label>{{ t('setup_site_title') }}
+                        <input type="text" name="site_title" required maxlength="120" value="{{ v.site_title ?? '' }}" placeholder="{{ t('setup_site_title_ph') }}">
+                        <small class="muted">{{ t('setup_site_title_hint') }}</small>
+                        {{ _self.err(errors, 'site_title', min_pw) }}</label>
+                    <fieldset class="setup-wide">
+                        <legend>{{ t('setup_read') }}</legend>
+                        <label class="check"><input type="radio" name="read" value="public" {{ v.read == 'public' ? 'checked' }}> {{ t('setup_read_public') }}</label>
+                        <label class="check"><input type="radio" name="read" value="reader" {{ v.read != 'public' ? 'checked' }}> {{ t('setup_read_reader') }}</label>
+                    </fieldset>
+                    <label>{{ t('setup_lang') }}
+                        <select name="lang">
+                            {% for l in languages %}<option value="{{ l }}" {{ v.lang == l ? 'selected' }}>{{ t('lang_' ~ l) }}</option>{% endfor %}
+                        </select></label>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-head"><h3>{{ icon('user') }} {{ t('setup_admin') }}</h3></div>
+                <div class="card-body setup-grid">
+                    <label>{{ t('username') }}
+                        <input type="text" name="username" required maxlength="64" autocomplete="username" value="{{ v.username ?? 'admin' }}">
+                        {{ _self.err(errors, 'username', min_pw) }}</label>
+                    <label>{{ t('display_name') }}
+                        <input type="text" name="display_name" maxlength="100" value="{{ v.display_name ?? '' }}"></label>
+                    <label>{{ t('password') }}
+                        <input type="password" name="password" required autocomplete="new-password">
+                        <small class="muted">{{ t('setup_pw_hint', {min: min_pw}) }}</small>
+                        {{ _self.err(errors, 'password', min_pw) }}</label>
+                    <label>{{ t('setup_password2') }}
+                        <input type="password" name="password2" required autocomplete="new-password">
+                        {{ _self.err(errors, 'password2', min_pw) }}</label>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-head"><h3>{{ icon('download') }} {{ t('update') }}</h3></div>
+                <div class="card-body setup-grid">
+                    <label class="setup-wide">{{ t('setup_token') }}
+                        <input type="password" name="token" maxlength="255" autocomplete="off" value="{{ v.token ?? '' }}" placeholder="github_pat_…">
+                        <small class="muted">{{ t('setup_token_hint') }}</small>
+                        {{ _self.err(errors, 'token', min_pw) }}</label>
+                    <label class="check setup-wide"><input type="checkbox" name="web_updates" value="1" {{ v.web_updates ? 'checked' }}>
+                        {{ t('setup_web_updates') }}</label>
+                    {% if not program_writable %}<p class="hint setup-wide">{{ t('setup_web_updates_no') }}</p>{% endif %}
+                </div>
+            </div>
+
+            <button class="btn primary setup-submit" type="submit" {% if not checks_ok %}disabled{% endif %}>{{ icon('check') }} {{ t('setup_install') }}</button>
+        </form>
+    {% endif %}
+</main>
+<script src="{{ asset('js/app.js') }}"></script>
+</body>
+</html>
