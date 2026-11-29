@@ -24,6 +24,9 @@ final class User
     ) {
     }
 
+    /** Guest access through magic links in this session: site id → link label (gives at most "reader" there) */
+    public array $grants = [];
+
     public function isLocal(): bool
     {
         return $this->source === 'local';

@@ -1,0 +1,8 @@
+{
+    "name": "Forest",
+    "description": "Calm greens, rounded shapes and a light mint navigation. Follows the light/dark setting.",
+    "author": "pdocu",
+    "version": "1.0",
+    "scheme": "auto",
+    "preview": ["#fbfdfb", "#eef6f0", "#15803d", "#17251c"]
+}

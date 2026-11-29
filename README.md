@@ -22,10 +22,12 @@ accounts with a sign-in form are available too.
   rights.
 - **Several sites in one installation.** Each product or project gets its own content tree,
   host name, theme, language and access rules.
+- **Guest links:** magic links that let people without an account read a site (as reader only),
+  e.g. from helpdesk articles. They can expire and be revoked at any time.
 - **Roles:** public, reader, editor and admin. They are mapped from users, AD groups or local
   accounts and can be raised per folder or page.
 - **Export** of a page or a whole folder as HTML, ZIP or PDF, with PDF layouts you configure.
-- **Themes and light/dark mode.** Seven built-in themes, and users can choose their own theme,
+- **Themes and light/dark mode.** Eleven built-in themes (including a high-contrast one), and users can choose their own theme,
   colour scheme and language (English, German, French).
 - **Typemill import**, which brings over pages, images, attachments and users.
 - **Built-in updater.** It installs new versions from GitHub on the command line or with one click in the browser (also on shared hosting), keeps a backup and can roll back.

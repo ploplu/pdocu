@@ -212,6 +212,51 @@ user name and password at `/signin`. If Windows sign-in is also enabled, the sam
 - **Configuration** is in `config.php` → `local_users` (enable/disable, password length, lockout).
   With `enabled => false`, the sign-in link goes straight to `/login/`.
 
+## Guest links (magic links)
+
+A guest link lets people **without an account** read a site, for example colleagues who come
+from an article on your helpdesk site. Whoever opens the link gets the role **reader** on that
+one site until the browser session ends.
+
+- A link never gives more than reader. It never makes anyone editor or admin, and it doesn't
+  count on other sites.
+- Folders and pages whose ACL requires a higher role stay hidden.
+- Someone who is signed in keeps their own role. The link only matters when their role is lower
+  than reader.
+
+**Create links:** site admins do this under **Admin → Guest links**. Give each link a name,
+such as the helpdesk or team it is meant for. You can also set:
+
+- **Opens:** the page that opens first;
+- **Expires:** an expiry date.
+
+The list shows how often each link was used and when it was last used.
+
+**Link to a specific page:** add `?to=<page path>`, e.g.
+`https://docs.example.com/access/Xy…?to=network/vpn`. Or use **Link to a page** next to the link,
+which builds the URL and copies it.
+
+**Withdraw access:** *Revoke* (or the expiry date) ends access **immediately**, also for
+people who opened the link earlier. Access is checked again on every request. *Delete* removes
+the link from the list.
+
+**How it works:**
+
+- The link is `/access/<token>`, with a random 32-character token (192 bits).
+- Opening it starts a new session and stores the grant there. It then redirects to the page,
+  which also removes the token from the address bar. The response carries `Referrer-Policy:
+  no-referrer`.
+- Visitors see **Guest access** in the header, with **End guest access**.
+- Links are stored in `data/auth/magic-links.json`, with the token in clear text so admins can
+  copy a link again later. Creating, revoking and deleting links are written to the audit log.
+- The site must require **reader** to read (`read="reader"`). On a public site the links are
+  not needed. On a site that requires editor, they don't open it. Admin → Guest links warns
+  about both cases.
+- To turn the feature off, set `'magic_links' => ['enabled' => false]`.
+
+Anyone who has the link can use it, so post it only where your audience is. A helpdesk site that
+is itself only reachable internally is a good place.
+
 ## Roles and permissions
 
 | Role   | Can |
@@ -359,6 +404,10 @@ Included themes:
 | `handbook` | navigation on the right, large centred search |
 | `midnight` | always dark |
 | `dusk` | between light and dark: slate greys with light text, always this mid tone |
+| `forest` | calm greens, rounded shapes, light mint navigation |
+| `harbor` | dark navy header and navigation next to a bright reading area, teal accent |
+| `contrast` | high contrast for accessibility: black on white / yellow on black, larger text, underlined links, strong focus outlines |
+| `console` | always dark, terminal style: monospaced type, phosphor green, square corners |
 
 **Choosing a theme**
 

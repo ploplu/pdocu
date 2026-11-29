@@ -1,0 +1,8 @@
+{
+    "name": "Contrast",
+    "description": "High contrast for accessibility: black on white (yellow on black in dark mode), larger text, underlined links and strong focus outlines.",
+    "author": "pdocu",
+    "version": "1.0",
+    "scheme": "auto",
+    "preview": ["#ffffff", "#ffffff", "#0033cc", "#000000"]
+}

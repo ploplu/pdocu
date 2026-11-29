@@ -1,0 +1,79 @@
+/*
+ * Contrast — for readers who need strong contrast (WCAG AAA for text):
+ * black on white / white and yellow on black, larger type, links always underlined,
+ * solid surfaces (no transparency) and thick focus outlines.
+ */
+:root {
+    --bg: #ffffff;
+    --bg-subtle: #f5f5f5;
+    --bg-muted: #e6e6e6;
+    --bg-side: #ffffff;
+    --fg: #000000;
+    --fg-soft: #141414;
+    --muted: #3d3d3d;
+    --border: #767676;
+    --border-strong: #000000;
+    --accent: #0033cc;
+    --accent-soft: #dbe4ff;
+    --accent-fg: #ffffff;
+    --danger: #a3001b;
+    --danger-soft: #ffe0e5;
+    --ok: #005a24;
+    --ok-soft: #dcf5e4;
+    --warn: #5c3b00;
+    --warn-soft: #fff0c2;
+    --info-soft: #e3eaff;
+    --add: #dcf5e4;
+    --add-fg: #003d18;
+    --del: #ffe0e5;
+    --del-fg: #6e0012;
+    --shadow: none;
+    --shadow-lg: 0 0 0 2px #000000;
+}
+:root[data-scheme="dark"] {
+    --bg: #000000;
+    --bg-subtle: #0d0d0d;
+    --bg-muted: #1f1f1f;
+    --bg-side: #000000;
+    --fg: #ffffff;
+    --fg-soft: #f2f2f2;
+    --muted: #cccccc;
+    --border: #8c8c8c;
+    --border-strong: #ffffff;
+    --accent: #ffd400;
+    --accent-soft: #3d3300;
+    --accent-fg: #000000;
+    --danger: #ff8c8c;
+    --danger-soft: #3d0000;
+    --ok: #7dff9e;
+    --ok-soft: #003314;
+    --warn: #ffd966;
+    --warn-soft: #332600;
+    --info-soft: #1a1a00;
+    --add: #003314;
+    --add-fg: #a6ffbf;
+    --del: #3d0000;
+    --del-fg: #ffb3b3;
+    --shadow: none;
+    --shadow-lg: 0 0 0 2px #ffffff;
+}
+
+body { font-size: 17px; line-height: 1.65; }
+a { text-decoration: underline; text-underline-offset: 3px; }
+.tree a, .brand, .btn, .admin-nav a, .menu a, .theme-card a { text-decoration: none; }
+:focus-visible { outline: 3px solid var(--accent) !important; outline-offset: 2px; box-shadow: 0 0 0 5px var(--bg) !important; }
+input:focus, select:focus, textarea:focus { box-shadow: 0 0 0 3px var(--accent); border-color: var(--border-strong); }
+
+.topbar { background: var(--bg); backdrop-filter: none; border-bottom: 2px solid var(--border-strong); }
+.sidebar { border-right: 2px solid var(--border-strong); }
+.tree a, .tree summary { color: var(--fg); }
+.tree li.active > a, .tree li.active > details > summary > a, .tree-root.active { background: var(--fg); color: var(--bg); }
+.tree li.active > a .icon, .tree-root.active .icon { color: var(--bg); }
+.btn { border-width: 2px; border-color: var(--border-strong); font-weight: 600; }
+.btn.primary { border-color: var(--accent); }
+.card, input, select, textarea { border-color: var(--border-strong); }
+.crumbs, .crumbs a, .muted, .hint { color: var(--muted); }
+.markdown-body a { text-decoration-color: currentColor; text-decoration-thickness: 2px; }
+.markdown-body code { background: var(--bg-muted); color: var(--fg); }
+.markdown-body blockquote { border-left: 4px solid var(--fg); color: var(--fg); }
+.markdown-body table th, .markdown-body table td { border-color: var(--border-strong); }

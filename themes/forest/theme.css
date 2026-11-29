@@ -1,0 +1,45 @@
+/* Forest — calm greens, rounded shapes, mint navigation. Light and dark. */
+:root {
+    --bg: #fbfdfb;
+    --bg-subtle: #f3f8f4;
+    --bg-muted: #e4efe7;
+    --bg-side: #eef6f0;
+    --fg: #17251c;
+    --fg-soft: #33473a;
+    --muted: #5b6e61;
+    --border: #dce8df;
+    --border-strong: #c2d5c7;
+    --accent: #15803d;
+    --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
+    --accent-fg: #ffffff;
+    --info-soft: #e6f4ea;
+    --radius: 12px;
+    --radius-sm: 9px;
+}
+:root[data-scheme="dark"] {
+    --bg: #0f1712;
+    --bg-subtle: #142019;
+    --bg-muted: #1b2a21;
+    --bg-side: #0c140f;
+    --fg: #e3eee6;
+    --fg-soft: #c2d3c7;
+    --muted: #93a99a;
+    --border: #22332a;
+    --border-strong: #2f4538;
+    --accent: #4ade80;
+    --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
+    --accent-fg: #06240f;
+    --info-soft: #13281b;
+}
+
+.brand-mark { border-radius: 50% 50% 50% 12%; background: linear-gradient(135deg, #22c55e, #15803d); color: #fff; }
+.sidebar { border-right: 0; }
+.tree a, .tree summary a { border-radius: 999px; }
+.tree li.active > a, .tree li.active > details > summary > a, .tree-root.active { background: var(--accent); color: var(--accent-fg); }
+.tree li.active > a .icon, .tree-root.active .icon { color: var(--accent-fg); }
+.tree ul { border-left-color: color-mix(in srgb, var(--accent) 25%, var(--border)); }
+.btn { border-radius: 999px; }
+.card { border-radius: var(--radius); }
+.markdown-body h2 { border-bottom: 2px solid var(--accent-soft); }
+.markdown-body blockquote { border-left-color: var(--accent); background: var(--info-soft); border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
+.markdown-body img { border-radius: var(--radius); }

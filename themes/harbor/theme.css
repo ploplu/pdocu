@@ -1,0 +1,61 @@
+/*
+ * Harbor — dark navy header and navigation next to a bright reading area.
+ * The header and sidebar get their own (dark) set of variables, so everything inside them —
+ * search field, menus, tree — follows automatically.
+ */
+:root {
+    --bg: #ffffff;
+    --bg-subtle: #f6f8fa;
+    --bg-muted: #edf1f5;
+    --bg-side: #0f2a3d;
+    --fg: #172430;
+    --fg-soft: #364756;
+    --muted: #5f6f7d;
+    --border: #e1e6eb;
+    --border-strong: #cbd3db;
+    --accent: #0e7490;
+    --accent-soft: color-mix(in srgb, var(--accent) 10%, transparent);
+    --accent-fg: #ffffff;
+    --info-soft: #e6f4f8;
+}
+:root[data-scheme="dark"] {
+    --bg: #0d1821;
+    --bg-subtle: #122130;
+    --bg-muted: #182a3a;
+    --bg-side: #08121a;
+    --fg: #e4edf3;
+    --fg-soft: #c3d2dd;
+    --muted: #8fa5b5;
+    --border: #1d3345;
+    --border-strong: #2a455a;
+    --accent: #5fd3ea;
+    --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
+    --accent-fg: #062a33;
+    --info-soft: #11283a;
+}
+
+/* the dark frame: same palette in both schemes */
+.topbar, .sidebar {
+    --bg: #0f2a3d;
+    --bg-subtle: #16354b;
+    --bg-muted: #1c4058;
+    --fg: #f1f6fa;
+    --fg-soft: #c9d8e3;
+    --muted: #96aec0;
+    --border: #21465f;
+    --border-strong: #2e5874;
+    --accent: #67e8f9;
+    --accent-soft: color-mix(in srgb, #67e8f9 16%, transparent);
+    --accent-fg: #062a33;
+    color: var(--fg);
+}
+:root[data-scheme="dark"] .topbar, :root[data-scheme="dark"] .sidebar { --bg: #08121a; --bg-subtle: #0f2130; --bg-muted: #142a3c; --border: #17303f; }
+.topbar { background: var(--bg); backdrop-filter: none; border-bottom-color: #0a1f2e; }
+.sidebar { background: var(--bg); border-right: 0; }
+.brand, .topbar nav a, .topbar summary { color: var(--fg); }
+.brand-mark { background: var(--accent); color: var(--accent-fg); }
+.brand-site { color: var(--muted); }
+.tree ul { border-left-color: var(--border); }
+.content .crumbs a:hover { color: var(--accent); }
+.markdown-body h1, .markdown-body h2 { border-bottom-color: var(--border); }
+.markdown-body blockquote { border-left-color: var(--accent); background: var(--info-soft); }

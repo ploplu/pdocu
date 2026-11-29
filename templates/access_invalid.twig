@@ -1,0 +1,13 @@
+{% extends 'layout.twig' %}
+{% block title %}{{ t('guest_invalid_title') }}{% endblock %}
+{% block content %}
+    <div class="error-page signin-needed">
+        <div class="signin-needed-icon">{{ icon('lock') }}</div>
+        <h1>{{ t('guest_invalid_title') }}</h1>
+        <p>{{ t('guest_invalid_' ~ reason) }}</p>
+        <p class="muted">{{ t('guest_invalid_hint') }}</p>
+        {% if login_enabled and not user.authenticated %}
+            <p><a class="btn" href="{{ root_url(signin_path) }}">{{ icon('login') }} {{ t('login') }}</a></p>
+        {% endif %}
+    </div>
+{% endblock %}

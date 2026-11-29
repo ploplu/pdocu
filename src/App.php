@@ -174,6 +174,11 @@ final class App
                 $c->get(View::class), $c->get(LocalUserStore::class), $c->get(LoginThrottle::class), $config,
                 $c->get(UserPreferences::class), $c->get(ThemeRegistry::class), $c->get(Settings::class)),
             UserPreferences::class => fn() => new UserPreferences($data . '/auth/preferences.json'),
+            \Pdocu\Auth\MagicLinkStore::class => fn() => new \Pdocu\Auth\MagicLinkStore($data . '/auth/magic-links.json'),
+            \Pdocu\Controller\MagicLinkController::class => fn(C $c) => new \Pdocu\Controller\MagicLinkController($link($c),
+                $c->get(SiteContext::class), $c->get(\Pdocu\Auth\MagicLinkStore::class), $c->get(Acl::class),
+                $c->get(View::class), $c->get(Translator::class), $c->get(PageRepository::class),
+                (bool)($config['magic_links']['enabled'] ?? true)),
             UsersController::class => fn(C $c) => new UsersController($c->get(SiteContext::class), $c->get(LocalUserStore::class),
                 $c->get(View::class), $c->get(Translator::class), $config, $c->get(UserPreferences::class)),
             SitesController::class => fn(C $c) => new SitesController($c->get(SiteContext::class), $c->get(View::class),
@@ -250,6 +255,8 @@ final class App
         $app->post('/logout', [AuthController::class, 'logout']);
 
         $app->get('/start', [SitesController::class, 'start']);
+        $app->get('/access/{token:[A-Za-z0-9_-]{32}}', [\Pdocu\Controller\MagicLinkController::class, 'access']);
+        $app->post('/access/end', [\Pdocu\Controller\MagicLinkController::class, 'end']);
         $app->get('/theme/{id}/{file:.+}', [ThemeController::class, 'asset']);
 
         $app->group('/admin', function (RouteCollectorProxy $g) {
@@ -272,6 +279,10 @@ final class App
             $g->post('/update/check', [\Pdocu\Controller\UpdateController::class, 'check']);
             $g->post('/update/install', [\Pdocu\Controller\UpdateController::class, 'install']);
             $g->post('/update/rollback', [\Pdocu\Controller\UpdateController::class, 'rollback']);
+            $g->get('/links', [\Pdocu\Controller\MagicLinkController::class, 'index']);
+            $g->post('/links/create', [\Pdocu\Controller\MagicLinkController::class, 'create']);
+            $g->post('/links/revoke', [\Pdocu\Controller\MagicLinkController::class, 'revoke']);
+            $g->post('/links/delete', [\Pdocu\Controller\MagicLinkController::class, 'delete']);
             $g->get('', [AdminController::class, 'index']);
             $g->get('/roles', [AdminController::class, 'roles']);
             $g->post('/roles', [AdminController::class, 'saveRoles']);

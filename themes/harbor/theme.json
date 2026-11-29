@@ -1,0 +1,8 @@
+{
+    "name": "Harbor",
+    "description": "Dark navy header and navigation next to a bright reading area, with a teal accent. The classic documentation look.",
+    "author": "pdocu",
+    "version": "1.0",
+    "scheme": "auto",
+    "preview": ["#ffffff", "#0f2a3d", "#0e7490", "#172430"]
+}

@@ -1,0 +1,95 @@
+{% extends 'layout.twig' %}
+{% block title %}{{ t('guest_links') }}{% endblock %}
+{% block content %}
+    <h1>{{ t('admin') }}</h1>
+    {% include 'admin/_nav.twig' with {'active': 'links'} %}
+
+    {% if not enabled %}
+        <div class="flash flash-error">{{ icon('alert') }}<div>{{ t('links_disabled') }}</div></div>
+    {% elseif site_read_role == 'public' %}
+        <div class="flash flash-info">{{ icon('info') }}<div>{{ t('links_site_public') }}</div></div>
+    {% elseif site_read_role == 'editor' or site_read_role == 'admin' %}
+        <div class="flash flash-error">{{ icon('alert') }}<div>{{ t('links_site_too_high', {role: t('role_' ~ site_read_role)}) }}</div></div>
+    {% endif %}
+
+    <div class="card">
+        <div class="card-head"><h3>{{ icon('plus') }} {{ t('links_new') }}</h3></div>
+        <div class="card-body">
+            <p class="hint">{{ t('links_help') }}</p>
+            <form method="post" action="{{ url('admin/links/create') }}" class="links-form">
+                <input type="hidden" name="_csrf" value="{{ csrf }}">
+                <label>{{ t('links_label') }}
+                    <input type="text" name="label" required maxlength="100" placeholder="{{ t('links_label_ph') }}"></label>
+                <label>{{ t('links_landing') }}
+                    <input type="text" name="landing" list="link-pages" placeholder="{{ t('links_landing_ph') }}"></label>
+                <label>{{ t('links_expires') }}
+                    <input type="date" name="expires" min="{{ today }}"></label>
+                <button class="btn primary" type="submit">{{ icon('plus') }} {{ t('links_create') }}</button>
+            </form>
+        </div>
+    </div>
+
+    <datalist id="link-pages">
+        {% for p in pages %}<option value="{{ p }}">{% endfor %}
+    </datalist>
+
+    <div class="card">
+        <div class="card-head"><h3>{{ icon('external') }} {{ t('guest_links') }}</h3></div>
+        {% if links|length == 0 %}
+            <div class="card-body muted">{{ t('none') }}</div>
+        {% else %}
+            <div class="table-wrap">
+            <table class="table links-table">
+                <thead><tr><th>{{ t('links_label') }}</th><th>{{ t('links_link') }}</th><th>{{ t('links_usage') }}</th><th></th></tr></thead>
+                {% for l in links %}
+                    <tr id="link-{{ l.id }}" class="link-{{ l.status }}">
+                        <td>
+                            <strong>{{ l.label }}</strong>
+                            <span class="badge {{ l.status == 'active' ? 'badge-ok' : 'badge-archived' }}">{{ t('links_status_' ~ l.status) }}</span><br>
+                            <small class="muted">
+                                {{ t('links_landing') }}: {% if l.landing %}<code>/{{ l.landing }}</code>{% if l.landing_missing %} <span class="badge badge-draft">{{ t('links_landing_missing') }}</span>{% endif %}{% else %}{{ t('home') }}{% endif %}<br>
+                                {{ t('links_expires') }}: {{ l.expires ? l.expires|iso_date|slice(0, 10) : t('links_never') }}<br>
+                                {{ t('links_created_by', {user: l.created_by, date: l.created_at|iso_date}) }}
+                            </small>
+                        </td>
+                        <td class="link-cell">
+                            {% if l.status == 'active' %}
+                                <div class="copy-field">
+                                    <input type="text" readonly value="{{ l.url }}" id="url-{{ l.id }}">
+                                    <button type="button" class="btn small" data-copy="#url-{{ l.id }}" data-copied="{{ t('copied') }}" title="{{ t('copy') }}">{{ icon('copy') }}</button>
+                                </div>
+                                <details class="link-builder">
+                                    <summary class="small">{{ t('links_to_page') }}</summary>
+                                    <input type="text" list="link-pages" placeholder="{{ t('links_landing_ph') }}" data-link-builder="#page-url-{{ l.id }}" data-base="{{ l.url }}">
+                                    <div class="copy-field">
+                                        <input type="text" readonly value="{{ l.url }}" id="page-url-{{ l.id }}">
+                                        <button type="button" class="btn small" data-copy="#page-url-{{ l.id }}" data-copied="{{ t('copied') }}" title="{{ t('copy') }}">{{ icon('copy') }}</button>
+                                    </div>
+                                </details>
+                            {% else %}
+                                <span class="muted small">{{ l.status == 'revoked' ? t('links_revoked_at', {date: l.revoked_at|iso_date}) : t('links_expired_hint') }}</span>
+                            {% endif %}
+                        </td>
+                        <td class="small nowrap">{{ t('links_uses', {n: l.uses}) }}<br>
+                            <span class="muted">{{ l.last_used ? l.last_used|iso_date : '—' }}</span></td>
+                        <td class="nowrap">
+                            {% if l.status == 'active' %}
+                                <form method="post" action="{{ url('admin/links/revoke') }}" class="inline" data-confirm="{{ t('links_confirm_revoke', {label: l.label}) }}">
+                                    <input type="hidden" name="_csrf" value="{{ csrf }}">
+                                    <input type="hidden" name="id" value="{{ l.id }}">
+                                    <button class="btn small" type="submit">{{ icon('x') }} {{ t('links_revoke') }}</button>
+                                </form>
+                            {% endif %}
+                            <form method="post" action="{{ url('admin/links/delete') }}" class="inline" data-confirm="{{ t('links_confirm_delete', {label: l.label}) }}">
+                                <input type="hidden" name="_csrf" value="{{ csrf }}">
+                                <input type="hidden" name="id" value="{{ l.id }}">
+                                <button class="btn small danger" type="submit" title="{{ t('delete') }}">{{ icon('trash') }}</button>
+                            </form>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </table>
+            </div>
+        {% endif %}
+    </div>
+{% endblock %}

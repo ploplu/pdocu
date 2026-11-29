@@ -73,6 +73,8 @@ final class View
             // local accounts enabled → sign-in page offering all methods, else straight to /login/
             'signin_path' => ($this->config['local_users']['enabled'] ?? true) ? 'signin' : 'login/',
             'flash' => $this->takeFlash(),
+            // magic link on the current site (only shown to visitors without an account)
+            'guest_access' => $withSite ? ($user->grants[$this->sites->site()->id] ?? null) : null,
             // footer: version number for everyone (config show_version), the exact commit only for admins
             'app_version' => ($this->config['show_version'] ?? true) || $user->isGlobalAdmin() ? \Pdocu\Version::number() : null,
             'app_commit' => $user->isGlobalAdmin() ? \Pdocu\Version::commit((string)($this->config['data_dir'] ?? '')) : null,

@@ -1,0 +1,52 @@
+/*
+ * Console — always dark, terminal style: monospaced type everywhere, phosphor green,
+ * square corners, headings marked like Markdown source.
+ */
+:root[data-scheme="dark"] {
+    --bg: #0b0f0c;
+    --bg-subtle: #101611;
+    --bg-muted: #172019;
+    --bg-side: #090d0a;
+    --fg: #d6e6d6;
+    --fg-soft: #b7cdb8;
+    --muted: #86a088;
+    --border: #1f2b21;
+    --border-strong: #2e3f31;
+    --accent: #7ee787;
+    --accent-soft: color-mix(in srgb, var(--accent) 13%, transparent);
+    --accent-fg: #04210c;
+    --danger: #ff7b72;
+    --danger-soft: #2d1211;
+    --ok: #7ee787;
+    --ok-soft: #10261a;
+    --warn: #e3b341;
+    --warn-soft: #2a2110;
+    --info-soft: #0f2117;
+    --add: #10261a;
+    --add-fg: #9bf0a6;
+    --del: #2d1211;
+    --del-fg: #ffa198;
+    --radius: 2px;
+    --radius-sm: 2px;
+    --shadow: none;
+    --shadow-lg: 0 0 0 1px var(--border-strong), 0 12px 30px rgba(0, 0, 0, .6);
+    --font: "Cascadia Mono", "Cascadia Code", "JetBrains Mono", "SFMono-Regular", Consolas, Menlo, monospace;
+}
+
+body { font-size: 14px; letter-spacing: 0; }
+.topbar { background: var(--bg-side); backdrop-filter: none; }
+.brand-mark { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+.brand-name::after { content: "_"; color: var(--accent); animation: console-blink 1.1s steps(1) infinite; }
+@keyframes console-blink { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .brand-name::after { animation: none; } }
+.tree li.active > a, .tree li.active > details > summary > a, .tree-root.active { background: transparent; color: var(--accent); box-shadow: inset 2px 0 0 var(--accent); }
+.btn.primary { background: transparent; color: var(--accent); border-color: var(--accent); }
+.btn.primary:hover { background: var(--accent-soft); filter: none; }
+h1, h2, h3 { letter-spacing: 0; }
+.page-header h1::before { content: "# "; color: var(--muted); }
+.markdown-body h2::before { content: "## "; color: var(--muted); }
+.markdown-body h3::before { content: "### "; color: var(--muted); }
+.markdown-body h1, .markdown-body h2 { border-bottom: 1px dashed var(--border-strong); }
+.markdown-body pre { background: #050806; border-color: var(--border-strong); }
+.markdown-body blockquote { border-left: 2px solid var(--accent); color: var(--fg-soft); }
+::selection { background: var(--accent); color: var(--accent-fg); }

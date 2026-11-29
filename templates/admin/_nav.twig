@@ -1,6 +1,7 @@
 {# expects: active #}
 <nav class="admin-nav">
-    {% if site %}<a href="{{ url('admin') }}" class="{{ active == 'site' ? 'active' : '' }}">{{ icon('activity') }} {{ t('site_admin') }}{% if multi_site %}: {{ site.title() }}{% endif %}</a>{% endif %}
+    {% if site %}<a href="{{ url('admin') }}" class="{{ active == 'site' ? 'active' : '' }}">{{ icon('activity') }} {{ t('site_admin') }}{% if multi_site %}: {{ site.title() }}{% endif %}</a>
+        <a href="{{ url('admin/links') }}" class="{{ active == 'links' ? 'active' : '' }}">{{ icon('external') }} {{ t('guest_links') }}</a>{% endif %}
     {% if is_global_admin %}
         <a href="{{ root_url('admin/sites') }}" class="{{ active == 'sites' ? 'active' : '' }}">{{ icon('layers') }} {{ t('manage_sites') }}</a>
         <a href="{{ root_url('admin/users') }}" class="{{ active == 'users' ? 'active' : '' }}">{{ icon('user') }} {{ t('local_users') }}</a>

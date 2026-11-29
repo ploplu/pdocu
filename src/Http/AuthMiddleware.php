@@ -51,6 +51,19 @@ final class AuthMiddleware implements MiddlewareInterface
                 }
             }
         }
+        // guest access through magic links: re-checked on every request (revoked / expired → gone)
+        if (!empty($_SESSION['pdocu_grants']) && is_array($_SESSION['pdocu_grants'])) {
+            $links = $this->c->get(\Pdocu\Auth\MagicLinkStore::class);
+            $enabled = (bool)($this->c->get('config')['magic_links']['enabled'] ?? true);
+            foreach ($_SESSION['pdocu_grants'] as $siteId => $linkId) {
+                $l = $enabled ? $links->get((string)$linkId) : null;
+                if ($l === null || $l['site'] !== (string)$siteId || !\Pdocu\Auth\MagicLinkStore::isActive($l)) {
+                    unset($_SESSION['pdocu_grants'][$siteId]);
+                    continue;
+                }
+                $user->grants[(string)$siteId] = (string)$l['label'];
+            }
+        }
         $user->globalRole = $roles->roleFor($user);
         $user->role = $ctx->isResolved() ? $roles->roleFor($user, $ctx->site()) : $user->globalRole;
 

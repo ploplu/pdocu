@@ -6,6 +6,20 @@ and version numbers follow [Semantic Versioning](https://semver.org/): 1.**2**.0
 
 ## [Unreleased]
 
+## [1.3.0] – 2026-11-29
+
+### Added
+- **Guest links (magic links):** `/access/<token>` lets people without an account read a site as
+  *reader* for the browser session, e.g. from helpdesk articles.
+  - Never more than reader, and only on the link's own site.
+  - Optional expiry date and landing page; deep links with `?to=page/path`.
+  - Revoking a link ends access immediately.
+  - Managed by site admins under Admin → Guest links, with usage counts, copy buttons and a
+    page-link builder.
+- Four themes: **Forest**, **Harbor** (dark navigation next to light content), **Contrast**
+  (high contrast for accessibility) and **Console** (terminal style, always dark).
+- Copy buttons (`data-copy`) and date fields with the same styling as other inputs.
+
 ## [1.2.0] – 2026-11-29
 
 ### Added
@@ -69,7 +83,8 @@ First version.
 - Typemill import: pages, images, attachments and users.
 - Runs on IIS, Apache and nginx. Paths use forward slashes on Windows and Linux.
 
-[Unreleased]: https://github.com/ploplu/pdocu/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/ploplu/pdocu/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/ploplu/pdocu/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/ploplu/pdocu/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/ploplu/pdocu/compare/81d0833...v1.1.0
 [1.0.0]: https://github.com/ploplu/pdocu/commit/81d0833

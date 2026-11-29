@@ -24,6 +24,16 @@ final class RoleResolver
 
     public function roleFor(User $user, ?Site $site = null): string
     {
+        $role = $this->baseRole($user, $site);
+        // magic link (guest access) on this site: raises to reader, never higher; no effect without a site
+        if ($site !== null && isset($user->grants[$site->id]) && Role::rank($role) < Role::rank(MagicLinkStore::ROLE)) {
+            return MagicLinkStore::ROLE;
+        }
+        return $role;
+    }
+
+    private function baseRole(User $user, ?Site $site): string
+    {
         $siteRoles = $site?->roles;
         if (!$user->isAuthenticated()) {
             return $siteRoles !== null && $siteRoles->anonymous !== '' ? $siteRoles->anonymous : $this->config->anonymous;

@@ -93,7 +93,21 @@
                 </div>
             </details>
         {% else %}
-            {% if login_enabled %}<a href="{{ root_url(signin_path) }}?return={{ current_uri|url_encode }}">{{ icon('login') }} {{ t('login') }}</a>{% endif %}
+            {% if guest_access %}
+                <details class="menu guest-menu">
+                    <summary title="{{ guest_access }}">{{ icon('eye') }}<span class="user-name">{{ t('guest_access') }}</span> {{ icon('chevron-down') }}</summary>
+                    <div class="menu-items">
+                        <div class="menu-label">{{ t('guest_via', {label: guest_access}) }}</div>
+                        <div style="padding:2px 10px 8px"><span class="role-badge role-{{ role }}">{{ t('role_' ~ role) }}</span></div>
+                        {% if login_enabled %}<a href="{{ root_url(signin_path) }}?return={{ current_uri|url_encode }}">{{ icon('login') }} {{ t('login') }}</a>{% endif %}
+                        <div class="menu-sep"></div>
+                        <form method="post" action="{{ url('access/end') }}">
+                            <input type="hidden" name="_csrf" value="{{ csrf }}">
+                            <button type="submit">{{ icon('logout') }} {{ t('guest_end') }}</button>
+                        </form>
+                    </div>
+                </details>
+            {% elseif login_enabled %}<a href="{{ root_url(signin_path) }}?return={{ current_uri|url_encode }}">{{ icon('login') }} {{ t('login') }}</a>{% endif %}
         {% endif %}
     </nav>
     {% endblock %}

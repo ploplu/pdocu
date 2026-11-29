@@ -26,6 +26,37 @@
         document.body.classList.add('is-busy');
     });
 
+    // Copy buttons: <button data-copy="#input-id" data-copied="Copied">
+    document.querySelectorAll('[data-copy]').forEach(function (b) {
+        b.addEventListener('click', function () {
+            var field = document.querySelector(b.getAttribute('data-copy'));
+            if (!field) { return; }
+            var done = function () {
+                var old = b.getAttribute('title');
+                b.setAttribute('title', b.getAttribute('data-copied') || 'Copied');
+                b.classList.add('copied');
+                setTimeout(function () { b.classList.remove('copied'); if (old) { b.setAttribute('title', old); } }, 1500);
+            };
+            if (navigator.clipboard && window.isSecureContext) {
+                navigator.clipboard.writeText(field.value).then(done, function () { field.select(); });
+            } else {
+                field.select();
+                try { document.execCommand('copy'); done(); } catch (e) { /* the text stays selected */ }
+            }
+        });
+    });
+
+    // Guest link to a page: <input data-link-builder="#target" data-base="https://…/access/TOKEN">
+    document.querySelectorAll('[data-link-builder]').forEach(function (inp) {
+        var out = document.querySelector(inp.getAttribute('data-link-builder'));
+        var base = inp.getAttribute('data-base');
+        if (!out || !base) { return; }
+        inp.addEventListener('input', function () {
+            var p = inp.value.trim().replace(/^\/+/, '').replace(/^p\//, '');
+            out.value = p === '' ? base : base + '?to=' + p.split('/').map(encodeURIComponent).join('/');
+        });
+    });
+
     // Mobile navigation toggle
     document.querySelectorAll('[data-toggle-nav]').forEach(function (b) {
         b.addEventListener('click', function () { document.body.classList.toggle('nav-open'); });

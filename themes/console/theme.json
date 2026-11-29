@@ -1,0 +1,8 @@
+{
+    "name": "Console",
+    "description": "Always dark, terminal style: monospaced type, phosphor-green accent and square corners. The light/dark switch is hidden.",
+    "author": "pdocu",
+    "version": "1.0",
+    "scheme": "dark",
+    "preview": ["#0b0f0c", "#090d0a", "#7ee787", "#d6e6d6"]
+}

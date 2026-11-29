@@ -110,6 +110,12 @@ return [
         'keep_backups' => 5,          // data/update/backups: replaced files of the last updates
     ],
 
+    // Guest links (Admin → Guest links): /access/<token> lets anyone with the link read a site as
+    // "reader" for the browser session — e.g. posted in helpdesk articles for people without an account.
+    'magic_links' => [
+        'enabled' => true,
+    ],
+
     'ldap' => [
         'enabled' => false,
         'uri' => 'ldap://dc01.corp.example:389',  // ldaps://… for TLS
