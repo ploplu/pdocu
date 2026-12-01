@@ -151,7 +151,7 @@ final class HistoryController extends BaseController
         $this->repo->save(new Page($path, $md, $d));
         $this->history->record($path, $md, $d);
         $this->search->update($path, $d->title, $d->tags, $md . "
-" . $d->attachmentText(), $d->status);
+" . $d->attachmentText(), $d->status, \Pdocu\Search\SearchIndex::extra($d));
         $this->audit($req, "page.restore", ["path" => $path, "from" => $revId]);
         View::flash('success', $this->t->t('restored'));
         $viewPath = PathGuard::basename($path) === PageRepository::INDEX ? PathGuard::parent($path) : $path;

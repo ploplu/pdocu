@@ -314,7 +314,7 @@ final class GitSync
                 $d->comment = 'Git';
             }
             $this->history->record($path, $page->markdown, $d);
-            $this->index->update($path, $page->title(), $d->tags, $page->markdown . "\n" . $d->attachmentText(), $d->status);
+            $this->index->update($path, $page->title(), $d->tags, $page->markdown . "\n" . $d->attachmentText(), $d->status, \Pdocu\Search\SearchIndex::extra($d));
             $n++;
         }
         return $n;

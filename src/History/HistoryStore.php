@@ -95,6 +95,58 @@ final class HistoryStore
         }
     }
 
+    /**
+     * Cleanup rules: of every page (also deleted ones) the newest $keep revisions stay
+     * (at least one: the current version). Older revisions are removed — only once they are
+     * older than $days days when $days > 0. $keep = 0 means "no count limit" (age rule only).
+     * @return array{revisions:int,bytes:int,pages:int} what was (or, dry run, would be) removed
+     */
+    public function prune(int $keep, int $days, bool $dryRun = false, ?int $now = null): array
+    {
+        $now ??= time();
+        $keep = $keep <= 0 ? PHP_INT_MAX : max(1, $keep);
+        $limit = $days > 0 ? date('Ymd-His', $now - $days * 86400) : null;
+        if ($keep === PHP_INT_MAX && $limit === null) {
+            return ['revisions' => 0, 'bytes' => 0, 'pages' => 0];
+        }
+        $out = ['revisions' => 0, 'bytes' => 0, 'pages' => 0];
+        foreach (scandir($this->dir) ?: [] as $e) {
+            $dir = $this->dir . '/' . $e;
+            if ($e[0] === '.' || !is_dir($dir)) {
+                continue;
+            }
+            $ids = [];
+            foreach (glob($dir . '/*.md') ?: [] as $f) {
+                $ids[] = basename($f, '.md');
+            }
+            rsort($ids, SORT_STRING);
+            $touched = false;
+            foreach (array_slice($ids, 1) as $i => $id) {
+                $position = $i + 1;               // 0 = newest, always kept
+                $old = $limit === null || strcmp($id, $limit) < 0;
+                $beyond = $keep === PHP_INT_MAX ? true : $position >= $keep;
+                if (!$old || !$beyond) {
+                    continue;
+                }
+                foreach (['.md', '.xml'] as $ext) {
+                    $f = $dir . '/' . $id . $ext;
+                    if (is_file($f)) {
+                        $out['bytes'] += (int)filesize($f);
+                        if (!$dryRun) {
+                            @unlink($f);
+                        }
+                    }
+                }
+                $out['revisions']++;
+                $touched = true;
+            }
+            if ($touched) {
+                $out['pages']++;
+            }
+        }
+        return $out;
+    }
+
     /** @return list<string> page paths that have history */
     public function allPaths(): array
     {

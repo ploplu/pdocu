@@ -64,26 +64,29 @@ final class PageWriter
     public function index(Page $page): void
     {
         $d = $page->descriptor;
-        $this->search->update($page->path, $page->title(), $d->tags, $page->markdown . "\n" . $d->attachmentText(), $d->status);
+        $this->search->update($page->path, $page->title(), $d->tags, $page->markdown . "\n" . $d->attachmentText(), $d->status, \Pdocu\Search\SearchIndex::extra($d));
     }
 
-    /** Does a change by this user have to be reviewed first? */
-    public static function needsReview(bool $reviewOn, User $user): bool
+    /**
+     * Does a change by this user have to be reviewed first? Folders that require approvals
+     * ($approvals > 0, four-eyes principle) need them for every change, also by admins.
+     */
+    public static function needsReview(bool $reviewOn, User $user, int $approvals = 0): bool
     {
-        return $reviewOn && !$user->hasRole(Role::ADMIN);
+        return $approvals > 0 || ($reviewOn && !$user->hasRole(Role::ADMIN));
     }
 
     /**
      * Saves a change: published right away, or queued for review.
      * @return array{state:string,revision:int} state = published | review
      */
-    public function submit(Page $page, User $user, bool $reviewOn): array
+    public function submit(Page $page, User $user, bool $reviewOn, int $approvals = 0): array
     {
-        if ($this->review !== null && self::needsReview($reviewOn, $user)) {
+        if ($this->review !== null && self::needsReview($reviewOn, $user, $approvals)) {
             $page->descriptor->modifiedBy = $user->name;
             $page->descriptor->modifiedAt = gmdate('Y-m-d\TH:i:s\Z');
             $this->review->put($page, $user->name, $this->repo->pageExists($page->path)
-                ? $this->repo->descriptor($page->path)->revision : 0);
+                ? $this->repo->descriptor($page->path)->revision : 0, max(1, $approvals));
             return ['state' => 'review', 'revision' => $page->descriptor->revision];
         }
         $rev = $this->commit($page, $user->name);

@@ -1,0 +1,59 @@
+{% extends 'layout.twig' %}
+{% block title %}{{ t('storage') }}{% endblock %}
+{% block content %}
+    <h1>{{ t('admin') }}</h1>
+    {% include 'admin/_nav.twig' with {'active': 'storage'} %}
+
+    <div class="card">
+        <div class="card-head"><h3>{{ icon('database') }} {{ t('storage_usage') }} <span class="count">{{ usage.total.bytes|filesize }}</span></h3></div>
+        <div class="card-body">
+            {% set total = max(usage.total.bytes, 1) %}
+            <div class="storage-bar" aria-hidden="true">
+                {% for p in parts %}{% if usage[p].bytes > 0 %}<span class="seg seg-{{ p }}" style="width: {{ (usage[p].bytes / total * 100)|round(2) }}%" title="{{ t('storage_' ~ p) }}: {{ usage[p].bytes|filesize }}"></span>{% endif %}{% endfor %}
+            </div>
+            <div class="table-wrap"><table class="table storage-table">
+                <thead><tr><th>{{ t('storage_part') }}</th><th class="num">{{ t('size') }}</th><th class="num">{{ t('files') }}</th><th class="num">%</th></tr></thead>
+                {% for p in parts %}
+                    <tr><td><span class="dot seg-{{ p }}"></span> {{ t('storage_' ~ p) }}</td>
+                        <td class="num nowrap">{{ usage[p].bytes|filesize }}</td><td class="num">{{ usage[p].files }}</td>
+                        <td class="num">{{ (usage[p].bytes / total * 100)|round(1) }}</td></tr>
+                {% endfor %}
+                <tr><th>{{ t('total') }}</th><th class="num nowrap">{{ usage.total.bytes|filesize }}</th><th class="num">{{ usage.total.files }}</th><th></th></tr>
+            </table></div>
+            {% if backups %}<p class="hint">{{ icon('database') }} {{ t('storage_backups', {'size': backups.bytes|filesize, 'count': backups.files}) }}</p>{% endif %}
+            {% if free %}<p class="hint">{{ icon('info') }} {{ t('storage_free', {'size': free|filesize}) }}</p>{% endif %}
+        </div>
+    </div>
+
+    <form method="post" action="{{ url('admin/storage') }}" class="card">
+        <input type="hidden" name="_csrf" value="{{ csrf }}"><input type="hidden" name="action" value="rules">
+        <div class="card-head"><h3>{{ icon('clock') }} {{ t('history_rules') }}</h3></div>
+        <div class="card-body form-grid">
+            <label>{{ t('history_keep') }} <input type="number" name="keep" min="0" max="10000" value="{{ rules.keep }}">
+                <span class="hint">{{ t('history_keep_hint') }}</span></label>
+            <label>{{ t('history_days') }} <input type="number" name="days" min="0" max="36500" value="{{ rules.days }}">
+                <span class="hint">{{ t('history_days_hint') }}</span></label>
+            <label class="check wide"><input type="checkbox" name="auto" value="1" {{ rules.auto ? 'checked' }}> {{ t('history_auto') }}</label>
+            <p class="hint wide">{{ t('history_rules_hint') }}{% if rules.last %} {{ t('history_last_run', {'date': rules.last|iso_date}) }}{% endif %}</p>
+        </div>
+        <div style="padding:0 18px 18px"><button class="btn" type="submit">{{ icon('save') }} {{ t('save') }}</button></div>
+    </form>
+
+    <div class="card">
+        <div class="card-head"><h3>{{ icon('trash') }} {{ t('history_cleanup') }}</h3></div>
+        <div class="card-body">
+            {% if rules.keep == 0 and rules.days == 0 %}
+                <p class="muted">{{ t('history_no_rules') }}</p>
+            {% else %}
+                <p>{{ t('history_preview', {'count': preview.revisions, 'pages': preview.pages, 'size': preview.bytes|filesize}) }}</p>
+                {% if preview.revisions > 0 %}
+                    <form method="post" action="{{ url('admin/storage') }}" data-confirm="{{ t('history_cleanup_confirm', {'count': preview.revisions}) }}">
+                        <input type="hidden" name="_csrf" value="{{ csrf }}">
+                        <button class="btn danger" type="submit" name="action" value="cleanup">{{ icon('trash') }} {{ t('history_cleanup_now') }}</button>
+                    </form>
+                {% endif %}
+            {% endif %}
+            <p class="hint"><code>php bin/pdocu.php history:prune --site={{ admin_site.id }}</code></p>
+        </div>
+    </div>
+{% endblock %}

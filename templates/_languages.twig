@@ -1,0 +1,19 @@
+{# Language versions of a page: switcher (part=bar) or notices (part=notices). Expects: languages #}
+{% if part == 'bar' %}{% if languages.list|length %}
+                <nav class="lang-bar" aria-label="{{ t('languages') }}">{{ icon('globe') }}
+                    {% for l in languages.list %}
+                        {% if l.current %}<span class="lang-item current" aria-current="page">{{ l.name }}</span>
+                        {% else %}<a class="lang-item" href="{{ page_url(l.path) }}" hreflang="{{ l.lang }}" lang="{{ l.lang }}">{{ l.name }}</a>{% endif %}
+                        {% if l.outdated %}<span class="badge badge-draft" title="{{ t('translation_outdated_short') }}">{{ t('outdated') }}</span>{% endif %}
+                    {% endfor %}
+                </nav>
+            {% endif %}
+{% else %}
+    {% if languages.suggest %}
+        <div class="flash flash-info" lang="{{ languages.suggest.lang }}">{{ icon('globe') }}<div>{{ t('translation_available', {'lang': languages.suggest.name}) }} <a href="{{ page_url(languages.suggest.path) }}">{{ t('translation_open') }}</a></div></div>
+    {% endif %}
+    {% if languages.outdated %}
+        <div class="flash flash-warning">{{ icon('alert') }}<div>{{ t('translation_outdated', {'rev': languages.outdated.rev, 'now': languages.outdated.now}) }}
+            <a href="{{ page_url(languages.outdated.source) }}">{{ t('translation_original') }}</a>{% if can_history %} · <a href="{{ url('history/' ~ languages.outdated.source_path) }}">{{ t('history') }}</a>{% endif %}</div></div>
+    {% endif %}
+{% endif %}

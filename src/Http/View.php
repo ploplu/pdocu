@@ -73,11 +73,18 @@ final class View
             // the admin menu offers the current site's pages on superadmin pages too
             'admin_site' => $this->sites->isResolved() ? $this->sites->site() : null,
             // Admin → Site settings: history visibility and PDF export
-            'can_history' => !$withSite || $this->sites->site()->historyVisibleTo($user->role),
+            'can_history' => !$withSite || ($this->sites->site()->historyVisibleTo($user->role) && !$this->sites->site()->isVersion()),
+            // documentation versions: picker entries and the version being shown
+            'versions' => $withSite ? $this->versionPicker() : [],
+            'site_version' => $withSite && $this->sites->site()->isVersion()
+                ? ['slug' => $this->sites->site()->version, 'label' => $this->sites->site()->versionLabel] : null,
             'pdf_export' => !$withSite || $this->sites->site()->pdfExport,
             // a site opened through its own host name hides all other sites
             'multi_site' => !$isolated && count($this->sites->registry()->all()) > 1,
             'tree' => $withSite ? $this->c->get(TreeBuilder::class)->build($user, $active) : [],
+            // editors may reorder the navigation by drag and drop
+            'tree_sortable' => $withSite && $user->hasRole(Role::EDITOR) && !$this->sites->site()->isVersion()
+                && $this->c->get(\Pdocu\Auth\Acl::class)->canEditFolder($user, ''),
             'root_title' => $withSite ? $this->c->get(PageRepository::class)->titleOf('') : $settings->appName(),
             'current_uri' => $this->sites->originalUri(),
             'login_enabled' => (bool)($this->config['auth']['login_route'] ?? true) || $formLogin,
@@ -85,8 +92,11 @@ final class View
             'signin_path' => $formLogin ? 'signin' : 'login/',
             'flash' => $this->takeFlash(),
             // review queue (site setting): editors and admins see how many changes are waiting
-            'review_count' => $withSite && $this->sites->site()->review && $user->hasRole('editor')
-                ? $this->c->get(\Pdocu\Site\SiteServices::class)->review($this->sites->site())->count() : null,
+            'review_count' => $withSite && $user->hasRole('editor') ? $this->reviewCount() : null,
+            // favorites and recently viewed pages (user menu), the star of the page shown
+            'my_lists' => $user->isAuthenticated() ? $this->myLists($req, $user) : null,
+            'is_favorite' => $withSite && $user->isAuthenticated() && array_key_exists('fav_path', $data) && !$this->sites->site()->isVersion()
+                ? $this->c->get(\Pdocu\Auth\UserLists::class)->isFavorite($user, $this->sites->site()->id, (string)$data['fav_path']) : null,
             // magic link on the current site (only shown to visitors without an account)
             'guest_access' => $withSite ? ($user->grants[$this->sites->site()->id] ?? null) : null,
             // footer: version number for everyone (config show_version), the exact commit only for admins
@@ -147,6 +157,98 @@ final class View
         }
         $c = $req->getCookieParams()['pdocu_scheme'] ?? '';
         return in_array($c, ['light', 'dark'], true) ? $c : 'auto';
+    }
+
+    /**
+     * Entries of the version picker (live content first, then the frozen versions, newest first),
+     * each pointing to the page being shown when it exists there, else to the start page.
+     * @return list<array{label:string,url:string,active:bool,live:bool}>
+     */
+    private function versionPicker(): array
+    {
+        $svc = $this->c->get(\Pdocu\Site\SiteServices::class);
+        $live = $this->sites->liveSite();
+        $store = $svc->versions($live);
+        $items = $store->all();
+        if ($items === []) {
+            return [];
+        }
+        $inner = $this->sites->innerPath();
+        $page = preg_match('#^/p/(.+)$#', $inner, $m) ? rawurldecode($m[1]) : null;
+        $keep = $page === null && in_array($inner, ['/', '/search'], true);
+        $current = $this->sites->site()->version;
+        $target = function (Site $site, string $base) use ($svc, $page, $keep, $inner): string {
+            if ($page !== null) {
+                try {
+                    $repo = $svc->repo($site);
+                    if ($repo->pageExists($page) || $repo->folderExists($page)) {
+                        return $base . $inner;
+                    }
+                } catch (\Throwable) {
+                }
+                return $base . '/';
+            }
+            return $base . ($keep ? $inner : '/');
+        };
+        $base = $this->sites->liveBase();
+        $out = [['label' => $store->currentLabel() !== '' ? $store->currentLabel() : $this->translator->t('version_latest'),
+            'url' => $target($live, $base), 'active' => $current === '', 'live' => true]];
+        foreach ($items as $v) {
+            $out[] = ['label' => $v['label'], 'url' => $target($live->asVersion($v['slug'], $v['label']), $base . '/v/' . $v['slug']),
+                'active' => $current === $v['slug'], 'live' => false];
+        }
+        return $out;
+    }
+
+    /**
+     * Favorites and recently viewed pages with their URLs (sites the user can no longer see are left out).
+     * @return array{favorites:list<array>,recent:list<array>}
+     */
+    private function myLists(ServerRequestInterface $req, User $user): array
+    {
+        $lists = $this->c->get(\Pdocu\Auth\UserLists::class);
+        $registry = $this->sites->registry();
+        $host = $req->getUri()->getHost();
+        $current = $this->sites->isResolved() ? $this->sites->liveSite()->id : null;
+        $isolated = $this->sites->isHostBound();
+        $seen = [];
+        $entries = function (array $items, int $max) use ($registry, $host, $current, $isolated, $user, &$seen): array {
+            $out = [];
+            foreach ($items as $i) {
+                $id = (string)($i['site'] ?? '');
+                if ($isolated && $id !== $current) {
+                    continue;
+                }
+                if (!array_key_exists($id, $seen)) {
+                    $site = $registry->get($id);
+                    $seen[$id] = $site !== null && $this->canSeeSite($user, $site) ? $site : null;
+                }
+                $site = $seen[$id];
+                if ($site === null) {
+                    continue;
+                }
+                $path = (string)($i['path'] ?? '');
+                $base = rtrim($this->sites->urlFor($site, $host), '/');
+                $out[] = ['title' => (string)($i['title'] ?? $path), 'url' => $base . ($path === '' ? '/' : '/p/' . $path),
+                    'site' => $id !== $current ? $site->title() : ''];
+                if (count($out) >= $max) {
+                    break;
+                }
+            }
+            return $out;
+        };
+        return ['favorites' => $entries($lists->favorites($user), 15), 'recent' => $entries($lists->recent($user), 8)];
+    }
+
+    /** Changes waiting for approval (null = review not in use: switched off and nothing waiting). */
+    private function reviewCount(): ?int
+    {
+        $site = $this->sites->site();
+        if ($site->isVersion()) {
+            return null;
+        }
+        $n = $this->c->get(\Pdocu\Site\SiteServices::class)->review($site)->count();
+        return $site->review || $n > 0 ? $n : null;
     }
 
     public function canSeeSite(User $user, Site $site): bool

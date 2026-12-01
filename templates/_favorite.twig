@@ -1,0 +1,8 @@
+{# Star button: adds the page / folder shown to the user's favorites. Expects: is_favorite, fav_path #}
+{% if is_favorite is not null %}
+    <form method="post" action="{{ url('favorite') }}" class="inline fav-form">
+        <input type="hidden" name="_csrf" value="{{ csrf }}"><input type="hidden" name="path" value="{{ fav_path }}">
+        <button class="btn fav-btn{{ is_favorite ? ' on' : '' }}" type="submit" aria-pressed="{{ is_favorite ? 'true' : 'false' }}"
+                title="{{ is_favorite ? t('favorite_remove') : t('favorite_add') }}" aria-label="{{ is_favorite ? t('favorite_remove') : t('favorite_add') }}">{{ icon('star') }}</button>
+    </form>
+{% endif %}

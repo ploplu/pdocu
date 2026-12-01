@@ -141,6 +141,14 @@ return [
         'enabled' => true,
     ],
 
+    // GET /health for monitoring: {"status":"ok|warn|fail"} (HTTP 503 on fail). With the token
+    // (Authorization: Bearer <token> or ?token=<token>) every check is listed with details.
+    // Also in Admin → Sign-in & security → Features.
+    'health' => [
+        'enabled' => true,
+        'token' => '',
+    ],
+
     'ldap' => [
         // enabled = read AD groups for the role mapping; login = AD username + password on the sign-in form
         'enabled' => false,

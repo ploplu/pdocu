@@ -66,6 +66,7 @@ final class PageMover
 
         $updated = $this->updateLinks(static fn(string $t, string $kind): ?string => $kind === 'page' && $t === $from ? $to : null,
             $by, 'Link to /' . $from . ' → /' . $to, [$to]);
+        $this->updateTranslationRefs(static fn(string $p): ?string => $p === $from ? $to : null);
         return ['path' => $to, 'updated' => $updated];
     }
 
@@ -115,6 +116,7 @@ final class PageMover
                 $this->writer->index($page);
             }
         }
+        $this->updateTranslationRefs($shift);
         return ['path' => $to, 'updated' => $updated];
     }
 
@@ -172,6 +174,25 @@ final class PageMover
             }
         }
         return $map;
+    }
+
+    /**
+     * Translations keep pointing to their original after it moved (metadata only, no new revision).
+     * @param callable(string):?string $shift old path → new path (null = unchanged)
+     */
+    private function updateTranslationRefs(callable $shift): void
+    {
+        foreach ($this->repo->allPagePaths() as $p) {
+            $d = $this->repo->descriptor($p);
+            if ($d->translationOf === '' || ($new = $shift($d->translationOf)) === null) {
+                continue;
+            }
+            $d->translationOf = $new;
+            \Pdocu\Util\AtomicFile::write($this->repo->fsPath($p, '.xml'), $d->toXml());
+            if (($page = $this->repo->load($p)) !== null) {
+                $this->writer->index($page);
+            }
+        }
     }
 
     /**

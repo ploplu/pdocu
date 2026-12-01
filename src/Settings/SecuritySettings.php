@@ -68,6 +68,8 @@ final class SecuritySettings
 
         'feature.api' => [['api', 'enabled'], 'bool'],
         'feature.git' => [['git_sync', 'enabled'], 'bool'],
+        'feature.health' => [['health', 'enabled'], 'bool'],
+        'health.token' => [['health', 'token'], 'string', 0, 200],
     ];
 
     private array $values = [];

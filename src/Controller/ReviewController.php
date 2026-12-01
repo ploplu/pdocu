@@ -106,8 +106,9 @@ final class ReviewController extends BaseController
             'ops' => Diff::withContext($ops, 3),
             'stats' => Diff::stats($ops),
             'changed_since' => $current !== null && $current->descriptor->revision !== $info['base'],
-            'is_reviewer' => $admin,
+            'is_reviewer' => $admin && $info['author'] !== $user->name,
             'is_author' => $info['author'] === $user->name,
+            'approved_by_me' => in_array($user->name, array_column($info['approvals'], 'by'), true),
             'breadcrumbs' => $this->view->breadcrumbs($path),
         ]);
     }
@@ -128,9 +129,30 @@ final class ReviewController extends BaseController
             View::flash('error', $this->t->t('err_move_target'));
             return $this->redirect($res, '/review/' . $path);
         }
+        // four-eyes principle: nobody approves their own change
+        if ($info['author'] === $user->name) {
+            View::flash('error', $this->t->t('review_own'));
+            return $this->redirect($res, '/review/' . $path);
+        }
         $note = mb_substr($this->str($this->body($req), 'note'), 0, 500);
+        $approvers = array_column($info['approvals'], 'by');
+        if ($info['needed'] > 1) {
+            if (in_array($user->name, $approvers, true)) {
+                View::flash('info', $this->t->t('review_already_approved'));
+                return $this->redirect($res, '/review/' . $path);
+            }
+            $count = $this->store()->addApproval($path, $user->name, $note);
+            $this->audit($req, 'review.approval', ['path' => $path, 'author' => $info['author'], 'count' => $count, 'needed' => $info['needed']]);
+            if ($count < $info['needed']) {
+                View::flash('success', $this->t->t('review_approval_recorded', ['count' => $count, 'needed' => $info['needed']]));
+                return $this->redirect($res, '/review/' . $path);
+            }
+            $approvers[] = $user->name;
+        } else {
+            $approvers = [$user->name];
+        }
         $c = trim($page->descriptor->comment);
-        $page->descriptor->comment = mb_substr(($c !== '' ? $c . ' · ' : '') . $this->t->t('approved_by', ['user' => $user->name]), 0, 500);
+        $page->descriptor->comment = mb_substr(($c !== '' ? $c . ' · ' : '') . $this->t->t('approved_by', ['user' => implode(', ', array_unique($approvers))]), 0, 500);
         $rev = $this->svc->writer($this->ctx->site())->commit($page, $info['author']);
         $this->store()->remove($path);
         $this->store()->decide($path, 'approved', $user->name, $note, $info['author']);
@@ -148,7 +170,7 @@ final class ReviewController extends BaseController
         if ($info === null) {
             $this->notFound($req);
         }
-        $withdraw = $info['author'] === $user->name && !$this->acl->isAdmin($user);
+        $withdraw = $info['author'] === $user->name;
         if (!$withdraw && !$this->acl->isAdmin($user)) {
             $this->deny($req, $this->t->t('err_admin_only'));
         }

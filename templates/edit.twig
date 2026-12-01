@@ -24,7 +24,7 @@
     {% if pending %}
         <div class="flash flash-info">{{ icon('eye') }}<div>{{ t('editing_pending', {'user': pending.author, 'date': pending.at|iso_date}) }}</div></div>
     {% elseif needs_review %}
-        <div class="flash flash-info">{{ icon('eye') }}<div>{{ t('review_needed_hint') }}</div></div>
+        <div class="flash flash-info">{{ icon('eye') }}<div>{{ approvals_needed > 0 ? t('review_needed_approvals', {'count': approvals_needed}) : t('review_needed_hint') }}</div></div>
     {% endif %}
 
     <form id="edit-form" method="post" action="{{ url('edit/' ~ path) }}">
@@ -57,6 +57,20 @@
                     <input type="date" name="review_due" value="{{ d.reviewDue }}">
                     <span class="hint">{{ t('review_due_hint') }}</span>
                 </label>
+                <label>{{ t('language') }}
+                    <select name="lang">
+                        <option value="">{{ t('language_site_default') }}</option>
+                        {% for l in languages %}<option value="{{ l }}" {{ d.lang == l ? 'selected' }}>{{ t('lang_' ~ l) starts with 'lang_' ? l|upper : t('lang_' ~ l) }}</option>{% endfor %}
+                    </select>
+                </label>
+                <label>{{ t('translation_of') }}
+                    <input type="text" name="translation_of" value="{{ d.translationOf }}" maxlength="300" placeholder="guides/install" spellcheck="false">
+                    <span class="hint">{% if translation %}{{ icon('globe') }} {{ translation.title }} · {{ t('rev_short') }} {{ translation.rev }}{% else %}{{ t('translation_of_hint') }}{% endif %}</span>
+                </label>
+                {% if translation %}
+                    <label class="check wide{{ translation.outdated ? ' translation-outdated' }}"><input type="checkbox" name="translation_sync" value="1" {{ not translation.outdated ? 'checked' }}>
+                        {{ t('translation_sync', {'rev': translation.rev}) }}{% if translation.outdated %} <span class="badge badge-draft">{{ t('outdated') }}</span>{% endif %}</label>
+                {% endif %}
                 {% if can_set_acl %}
                     <label>{{ t('min_read_role') }}
                         <select name="acl_read">
@@ -84,6 +98,11 @@
              data-csrf="{{ csrf }}"
              data-lang="{{ lang }}"
              data-readonly="{{ foreign_lock ? '1' : '0' }}"
+             data-drawio="{{ drawio_url }}"
+             data-msg-diagram="{{ t('drawio_button') }}"
+             data-msg-diagram-new="{{ t('drawio_new') }}"
+             data-msg-diagram-edit="{{ t('drawio_edit') }}"
+             data-msg-diagram-close="{{ t('close') }}"
              data-msg-upload-failed="{{ t('upload_failed') }}"
              data-msg-lock-lost="{{ t('lock_lost') }}"
              data-msg-unsaved="{{ t('unsaved_changes') }}"

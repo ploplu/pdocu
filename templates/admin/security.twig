@@ -137,6 +137,11 @@
                 <p class="hint">{{ t('sec_feature_api_hint') }}</p>
                 <label class="check"><input type="checkbox" name="feature_git" value="1" {{ (v['feature.git'] ?? true) ? 'checked' }}> <strong>{{ t('git_sync') }}</strong></label>
                 <p class="hint">{{ t('sec_feature_git_hint') }}</p>
+                <label class="check"><input type="checkbox" name="feature_health" value="1" {{ (v['feature.health'] ?? true) ? 'checked' }}> <strong>{{ t('sec_feature_health') }}</strong></label>
+                <p class="hint">{{ t('sec_feature_health_hint', {'url': root_url('health')}) }}</p>
+                <label style="display:block;max-width:520px">{{ t('sec_health_token') }}
+                    <input type="text" name="health_token" value="{{ v['health.token'] }}" maxlength="200" spellcheck="false" autocomplete="off" pattern="[A-Za-z0-9._~-]*" placeholder="{{ health_token_example }}"></label>
+                <p class="hint">{{ t('sec_health_token_hint') }}</p>
             </div>
         </div>
 

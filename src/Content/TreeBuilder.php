@@ -30,11 +30,15 @@ final class TreeBuilder
                     continue;
                 }
                 $c['children'] = $this->build($user, $activePath, $c['path'], $depth + 1);
+                // its contents can be reordered by drag and drop
+                $c['sortable'] = $user->hasRole('editor') && $this->acl->canEditFolder($user, $c['path']);
             } else {
-                if (!$this->acl->canRead($user, $c['path'])) {
+                if (!$this->acl->canRead($user, $c['path'])
+                    || (PageRepository::isSideTranslation($c, $folder) && $c['path'] !== $activePath && $this->repo->pageExists($c['tof']))) {
                     continue;
                 }
                 $c['children'] = [];
+                $c['sortable'] = false;
             }
             $c['open'] = $open;
             $c['active'] = $active;

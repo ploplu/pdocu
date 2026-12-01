@@ -28,6 +28,18 @@ final class Translator
         return $this->languages;
     }
 
+    public function defaultLang(): string
+    {
+        return $this->default;
+    }
+
+    /** Display name of a language code ("de" → "Deutsch"), the code itself when unknown. */
+    public function langName(string $code): string
+    {
+        $v = $this->t('lang_' . $code);
+        return $v === 'lang_' . $code ? strtoupper($code) : $v;
+    }
+
     public function lang(): string
     {
         return $this->lang;

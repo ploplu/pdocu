@@ -55,6 +55,7 @@ final class AuthMiddleware implements MiddlewareInterface
             $apiUser->displayName = 'API: ' . $tok['name'];
             $apiUser->role = $tok['scope'] === 'write' ? \Pdocu\Auth\Role::EDITOR : \Pdocu\Auth\Role::READER;
             $apiUser->globalRole = \Pdocu\Auth\Role::PUBLIC;
+            $this->remember($apiUser);
             return $handler->handle($request->withAttribute('user', $apiUser)->withAttribute('api_token', $tok));
         }
 
@@ -105,6 +106,10 @@ final class AuthMiddleware implements MiddlewareInterface
         }
         $user->globalRole = $roles->roleFor($user);
         $user->role = $ctx->isResolved() ? $roles->roleFor($user, $ctx->site()) : $user->globalRole;
+        // frozen versions are read-only for everyone
+        if ($ctx->isResolved() && $ctx->site()->isVersion() && \Pdocu\Auth\Role::atLeast($user->role, \Pdocu\Auth\Role::READER)) {
+            $user->role = \Pdocu\Auth\Role::READER;
+        }
 
         // Language: ?lang= → account (signed in) → session → site default → Accept-Language → config default
         $prefs = $this->c->get(\Pdocu\Auth\UserPreferences::class);
@@ -127,7 +132,16 @@ final class AuthMiddleware implements MiddlewareInterface
             $translator->setLang($lang);
         }
 
+        $this->remember($user);
         return $handler->handle($request->withAttribute('user', $user));
+    }
+
+    /** The reader of this request, for services without access to the request ({{include}} checks). */
+    private function remember(\Pdocu\Auth\User $user): void
+    {
+        if ($this->c instanceof \DI\Container) {
+            $this->c->set('current_user', $user);
+        }
     }
 
     /** While a password change is required only the account page and sign-out are reachable. */

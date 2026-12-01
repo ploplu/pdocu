@@ -6,6 +6,31 @@ and version numbers follow [Semantic Versioning](https://semver.org/): 1.**2**.0
 
 ## [Unreleased]
 
+## [1.7.0] – 2026-12-01
+
+### Added
+- **Documentation versions** (Admin → Versions): freeze the content as a read-only version
+  (`/v/2.1/…`) with its own search; a version picker for readers; `version:create|list|delete`.
+- **Translations:** ⋯ → Translate, language and "translation of" in the editor, a language bar on
+  the page, a hint when the page exists in the reader's language, "outdated" when the original changed.
+- **`{{include path}}`** inserts another page (only for readers who may read it); followed on moves.
+- **Math formulas** with KaTeX (bundled): `$…$`, `$$…$$`, ` ```math `.
+- **draw.io diagrams** in the editor, stored as editable PNG images (Admin → Appearance: server or off).
+- **Favorites and recently viewed** pages in the user menu.
+- **Drag-and-drop ordering** of the navigation for editors.
+- **Static export** of a whole site (Admin → Static export, `export:static`): navigation, offline
+  search, images, diagrams and formulas.
+- **Storage** page (disk usage per part) and **history cleanup rules** (keep N revisions, remove
+  older than D days; on demand, daily or `history:prune`).
+- **Health check** `GET /health` for monitoring, with details behind a token.
+- **Several approvals:** folders can require 1–3 approvals by other admins for every change.
+
+### Changed
+- The sort position of pages and folders now applies across both (folders still come first when
+  positions are equal). Pages with a sort position below 100 may now appear before folders.
+- The Reviews entry of the user menu also appears when changes wait for approval while the site's
+  review setting is off (folder approvals).
+
 ## [1.6.0] – 2026-12-01
 
 ### Added
@@ -191,7 +216,8 @@ First version.
 - Typemill import: pages, images, attachments and users.
 - Runs on IIS, Apache and nginx. Paths use forward slashes on Windows and Linux.
 
-[Unreleased]: https://github.com/ploplu/pdocu/compare/v1.6.0...HEAD
+[Unreleased]: https://github.com/ploplu/pdocu/compare/v1.7.0...HEAD
+[1.7.0]: https://github.com/ploplu/pdocu/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/ploplu/pdocu/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/ploplu/pdocu/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/ploplu/pdocu/compare/v1.3.0...v1.4.0

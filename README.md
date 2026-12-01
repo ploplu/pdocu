@@ -26,12 +26,20 @@ accounts with a sign-in form are available too.
   e.g. from helpdesk articles. They can expire and be revoked at any time.
 - **Roles:** public, reader, editor and admin. They are mapped from users, AD groups or local
   accounts and can be raised per folder or page.
-- **Export** of a page or a whole folder as HTML, ZIP or PDF, with PDF layouts you configure.
+- **Export** of a page or a whole folder as HTML, ZIP or PDF, with PDF layouts you configure, and a
+  **static export** of a whole site (navigation and offline search included) for a plain web server.
+- **Documentation versions:** freeze a site as "2.1" and keep editing the next version; readers
+  switch with a version picker.
+- **Translations:** language versions of a page, linked to each other, with an "outdated" marker
+  when the original changes.
 - **Themes and light/dark mode.** Eleven built-in themes (including a high-contrast one), and users can choose their own theme,
   colour scheme and language (English, German, French).
-- **Callouts, diagrams and snippets:** `> [!NOTE]` boxes, Mermaid and PlantUML diagrams, `[TOC]`,
-  reusable text snippets and page templates (how-to, runbook, meeting notes, release notes …).
-- **Optional review and approval** per site: editors' changes wait until an admin publishes them.
+- **Callouts, diagrams, formulas and snippets:** `> [!NOTE]` boxes, Mermaid and PlantUML diagrams,
+  draw.io diagrams edited in the editor, math formulas (KaTeX), `[TOC]`, reusable text snippets,
+  `{{include}}` of other pages and page templates (how-to, runbook, meeting notes, release notes …).
+- **Optional review and approval** per site: editors' changes wait until an admin publishes them;
+  sensitive folders can require approvals by two or three other admins.
+- **Favorites and recently viewed** pages, and **drag-and-drop ordering** of the navigation.
 - **Move and rename** with automatic link updates and redirects; a **recycle bin**; **find &
   replace** across a site; **review-by dates**.
 - **Reports:** broken links, orphan pages, unused files, pages due for review, anonymous usage
@@ -40,7 +48,7 @@ accounts with a sign-in form are available too.
 - **Single sign-on** with OpenID Connect (Entra ID, Keycloak, Google …) or SAML 2.0, besides
   Windows / AD / local accounts with MFA.
 - **REST API** with tokens, **Git sync** of a site to a repository, **backups** on demand or on a
-  schedule.
+  schedule, **storage overview** with history cleanup rules, and a **health check** for monitoring.
 - **Built-in updater.** It installs new versions from GitHub on the command line or with one click in the browser (also on shared hosting), keeps a backup and can roll back.
 
 ## Screenshots

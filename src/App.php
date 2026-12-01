@@ -148,7 +148,12 @@ final class App
             Translator::class => fn() => new Translator($root . '/lang', $config['languages'] ?? ['en'], $config['default_lang'] ?? 'en'),
             MarkdownRenderer::class => fn(C $c) => new MarkdownRenderer(
                 fn(string $key): string => $c->get(Translator::class)->t($key),
-                fn(string $name): ?string => $c->get(SiteServices::class)->snippets($site($c))->get($name)),
+                fn(string $name): ?string => $c->get(SiteServices::class)->snippets($site($c))->get($name),
+                // {{include path}}: another page of the same site …
+                fn(string $path): ?string => $c->get(PageRepository::class)->load($path)?->markdown,
+                // … shown only when the reader may read it
+                fn(string $path): bool => $c->get(Acl::class)->canRead(
+                    $c->has('current_user') ? $c->get('current_user') : \Pdocu\Auth\User::anonymous(), $path)),
             \Pdocu\Render\Diagrams::class => fn(C $c) => new \Pdocu\Render\Diagrams($data . '/cache/diagrams',
                 (string)$c->get(Settings::class)->get('plantuml_server')),
             WebLinkResolver::class => fn(C $c) => new WebLinkResolver($link($c), $c->get(\Pdocu\Render\Diagrams::class), $basePath),
@@ -186,7 +191,7 @@ final class App
             PageController::class => fn(C $c) => new PageController($link($c), $c->get(PageRepository::class), $c->get(Acl::class),
                 $c->get(View::class), $c->get(MarkdownRenderer::class), $c->get(WebLinkResolver::class), $c->get(LockManager::class),
                 $c->get(SearchIndex::class), $c->get(Translator::class), $c->get(PdfLayoutStore::class),
-                $c->get(SiteContext::class), $c->get(SiteServices::class)),
+                $c->get(SiteContext::class), $c->get(SiteServices::class), $c->get(\Pdocu\Auth\UserLists::class)),
             \Pdocu\Controller\ReviewController::class => fn(C $c) => new \Pdocu\Controller\ReviewController($c->get(SiteContext::class),
                 $c->get(SiteServices::class), $c->get(Acl::class), $c->get(View::class), $c->get(MarkdownRenderer::class),
                 $c->get(WebLinkResolver::class), $c->get(Translator::class)),
@@ -204,11 +209,14 @@ final class App
                 $c->get(SiteServices::class), $c->get(View::class), $c->get(Translator::class), (string)($config['updater']['git'] ?? 'git')),
             \Pdocu\Controller\ImportController::class => fn(C $c) => new \Pdocu\Controller\ImportController($c->get(SiteContext::class),
                 $c->get(SiteServices::class), $c->get(Acl::class), $c->get(View::class), $c->get(Translator::class), $c->get(MediaStore::class)),
+            \Pdocu\Controller\SiteToolsController::class => fn(C $c) => new \Pdocu\Controller\SiteToolsController($c->get(SiteContext::class),
+                $c->get(SiteServices::class), $c->get(Acl::class), $c->get(View::class), $c->get(Translator::class),
+                $c->get(MarkdownRenderer::class), $root, $data),
             \Pdocu\Controller\DiagramController::class => fn(C $c) => new \Pdocu\Controller\DiagramController($c->get(\Pdocu\Render\Diagrams::class)),
             EditController::class => fn(C $c) => new EditController($link($c), $c->get(PageRepository::class), $c->get(Acl::class),
                 $c->get(View::class), $c->get(WebLinkResolver::class), $c->get(LockManager::class), $c->get(HistoryStore::class),
                 $c->get(SearchIndex::class), $c->get(Translator::class), (int)($config['lock_ttl'] ?? 900), $c->get(MediaStore::class),
-                $c->get(SiteContext::class), $c->get(SiteServices::class)),
+                $c->get(SiteContext::class), $c->get(SiteServices::class), $c->get(Settings::class)->drawioUrl()),
             MediaController::class => fn(C $c) => new MediaController($link($c), $c->get(PageRepository::class), $c->get(MediaStore::class),
                 $c->get(Acl::class), $c->get(WebLinkResolver::class), $c->get(Translator::class)),
             HistoryController::class => fn(C $c) => new HistoryController($link($c), $c->get(PageRepository::class), $c->get(HistoryStore::class),
@@ -247,6 +255,7 @@ final class App
                 $c->get(SiteContext::class), $c->get(View::class), $c->get(Translator::class), $c->get(RoleResolver::class),
                 $c->get(\Pdocu\Auth\LocalUserStore::class), (string)$config['roles_file']),
             UserPreferences::class => fn() => new UserPreferences($data . '/auth/preferences.json'),
+            \Pdocu\Auth\UserLists::class => fn() => new \Pdocu\Auth\UserLists($data . '/auth/lists'),
             \Pdocu\Setup\Setup::class => fn() => new \Pdocu\Setup\Setup($root, $config),
             \Pdocu\Controller\SetupController::class => fn(C $c) => new \Pdocu\Controller\SetupController($basePath,
                 $c->get(\Pdocu\Setup\Setup::class), $c->get(View::class), $c->get(Translator::class), $config),
@@ -283,7 +292,8 @@ final class App
         $app->addRoutingMiddleware();
         $app->add(new CsrfMiddleware());
         $app->add(new AuthMiddleware($container));
-        $app->add(new SiteMiddleware($container->get(SiteContext::class), $app->getResponseFactory()));
+        $app->add(new SiteMiddleware($container->get(SiteContext::class), $app->getResponseFactory(),
+            static fn(\Pdocu\Site\Site $site, string $slug) => $container->get(SiteServices::class)->versionSite($site, $slug)));
         // a fresh installation (no configuration yet) answers with the setup wizard
         $app->add(new \Pdocu\Setup\SetupMiddleware($container->get(\Pdocu\Setup\Setup::class), $basePath, $app->getResponseFactory()));
         $session = (array)($config['session'] ?? []);
@@ -296,6 +306,10 @@ final class App
 
         $errors = $app->addErrorMiddleware(!empty($config['debug']), true, true);
         $errors->setDefaultErrorHandler(new ErrorRenderer($app, $container, !empty($config['debug'])));
+        // GET /health for monitoring: before sessions and sign-in
+        $app->add(new \Pdocu\Http\HealthMiddleware($basePath, $config,
+            static fn() => new \Pdocu\Ops\HealthCheck($root, $config, $container->get(\Pdocu\Ops\Backup::class)),
+            $app->getResponseFactory()));
         $app->add(new SecurityMiddleware((array)($config['security'] ?? []), $container->get(SiteRegistry::class),
             $app->getResponseFactory()));
 
@@ -314,7 +328,10 @@ final class App
         register_shutdown_function(static function () use ($c) {
             $sites = $c->get(SiteServices::class)->gitEnabled() ? \Pdocu\Ops\GitSync::dirtySites() : [];
             $backup = $c->get(\Pdocu\Ops\Backup::class);
-            if ($sites === [] && !$backup->isDue()) {
+            // history cleanup rules of the sites: checked once a day
+            $dayFile = rtrim(str_replace('\\', '/', (string)$c->get('config')['data_dir']), '/') . '/cache/history-cleanup.day';
+            $cleanup = @file_get_contents($dayFile) !== gmdate('Y-m-d');
+            if ($sites === [] && !$backup->isDue() && !$cleanup) {
                 return;
             }
             if (function_exists('fastcgi_finish_request')) {
@@ -336,6 +353,19 @@ final class App
                 if (($f = $backup->runIfDue()) !== null) {
                     AuditLog::default()?->write('backup.auto', 'system', '', ['file' => $f]);
                 }
+                if ($cleanup) {
+                    \Pdocu\Util\AtomicFile::write($dayFile, gmdate('Y-m-d'));
+                    $svc = $c->get(SiteServices::class);
+                    foreach ($registry->all() as $site) {
+                        $storage = $svc->storage($site);
+                        if ($storage->isDue()) {
+                            $r = $storage->prune($svc->history($site));
+                            if ($r['revisions'] > 0) {
+                                AuditLog::default()?->write('history.cleanup', 'system', $site->id, $r);
+                            }
+                        }
+                    }
+                }
             } catch (\Throwable) {
                 // never break a finished request
             }
@@ -348,6 +378,8 @@ final class App
         $app->get('/p/{path:.+}', [PageController::class, 'show']);
         $app->post('/new', [PageController::class, 'create']);
         $app->post('/folder[/{path:.*}]', [PageController::class, 'folderSettings']);
+        $app->post('/order', [PageController::class, 'order']);
+        $app->post('/favorite', [PageController::class, 'favorite']);
         $app->post('/delete/{path:.+}', [PageController::class, 'delete']);
 
         $app->get('/edit[/{path:.*}]', [EditController::class, 'form']);
@@ -358,6 +390,8 @@ final class App
         $app->post('/api/media', [MediaController::class, 'upload']);
         $app->get('/media/{path:.+}', [MediaController::class, 'serve']);
 
+        $app->get('/translate/{path:.+}', [PageController::class, 'translateForm']);
+        $app->post('/translate/{path:.+}', [PageController::class, 'translate']);
         $app->get('/move/{path:.+}', [PageController::class, 'moveForm']);
         $app->post('/move/{path:.+}', [PageController::class, 'move']);
         $app->get('/review', [\Pdocu\Controller\ReviewController::class, 'index']);
@@ -459,6 +493,12 @@ final class App
             $g->get('/backups/download', [\Pdocu\Controller\BackupController::class, 'download']);
             $g->get('/git', [\Pdocu\Controller\GitController::class, 'index']);
             $g->post('/git', [\Pdocu\Controller\GitController::class, 'action']);
+            $g->get('/versions', [\Pdocu\Controller\SiteToolsController::class, 'versions']);
+            $g->post('/versions', [\Pdocu\Controller\SiteToolsController::class, 'versionAction']);
+            $g->get('/storage', [\Pdocu\Controller\SiteToolsController::class, 'storage']);
+            $g->post('/storage', [\Pdocu\Controller\SiteToolsController::class, 'storageAction']);
+            $g->get('/export', [\Pdocu\Controller\SiteToolsController::class, 'exportForm']);
+            $g->post('/export', [\Pdocu\Controller\SiteToolsController::class, 'export']);
             $g->get('/import', [\Pdocu\Controller\ImportController::class, 'form']);
             $g->post('/import', [\Pdocu\Controller\ImportController::class, 'import']);
             $g->get('', [AdminController::class, 'index']);

@@ -37,6 +37,7 @@ final class PageController extends BaseController
         private readonly \Pdocu\Export\PdfLayoutStore $layouts,
         private readonly ?SiteContext $ctx = null,
         private readonly ?SiteServices $svc = null,
+        private readonly ?\Pdocu\Auth\UserLists $lists = null,
     ) {
         parent::__construct($basePath);
     }
@@ -88,11 +89,16 @@ final class PageController extends BaseController
             $this->deny($req, $this->t->t('err_no_read'));
         }
         $this->recordView($req, $path);
+        $this->rememberVisit($user, $path, $page->title());
         $rendered = $this->renderer->render($page->markdown, $page->folder(), $this->links, ['anchors' => true]);
         $canEdit = $this->acl->canEdit($user, $path);
+        $languages = $this->languages($page, $user);
+        // the other language versions are in the language bar, not among the related pages
+        $siblings = array_flip(array_column($languages['list'], 'path'));
         return $this->view->render($req, $res, 'page.twig', [
             'page' => $page,
             'd' => $page->descriptor,
+            'fav_path' => $path,
             'html' => $rendered['html'],
             'toc' => $rendered['toc'],
             'path' => $path,
@@ -107,10 +113,83 @@ final class PageController extends BaseController
             'pending' => $canEdit ? $this->pending($path) : null,
             'review_overdue' => $canEdit && $page->descriptor->reviewOverdue(),
             'nav' => $this->siblings($user, $path),
+            'languages' => $languages,
+            'can_translate' => $canEdit && $this->acl->canEditFolder($user, PathGuard::parent($path)) && !($this->site()?->isVersion()),
             'related' => array_map(static fn(array $r) => $r + ['view' => PathGuard::basename($r['path']) === PageRepository::INDEX
                 ? PathGuard::parent($r['path']) : $r['path']], $this->search->related($path, $page->descriptor->tags,
-                fn(string $p): bool => $this->repo->pageExists($p) && $this->acl->canRead($user, $p), 5)),
+                fn(string $p): bool => !isset($siblings[$p]) && $this->repo->pageExists($p) && $this->acl->canRead($user, $p), 5)),
         ]);
+    }
+
+    /** Language of a page: its own, else the site's, else the installation default. */
+    private function pageLang(Descriptor $d): string
+    {
+        return $d->lang !== '' ? $d->lang : ($this->site()?->lang ?: $this->t->defaultLang());
+    }
+
+    private static function viewPath(string $path): string
+    {
+        return PathGuard::basename($path) === PageRepository::INDEX ? PathGuard::parent($path) : $path;
+    }
+
+    /**
+     * The language versions of a page (original + translations) the user may read.
+     * @return array{list:list<array>,outdated:?array,suggest:?array}
+     */
+    private function languages(\Pdocu\Content\Page $page, User $user): array
+    {
+        $none = ['list' => [], 'outdated' => null, 'suggest' => null];
+        $d = $page->descriptor;
+        $source = $d->translationOf !== '' && $this->repo->pageExists($d->translationOf) ? $d->translationOf : $page->path;
+        $paths = [$source];
+        foreach ($this->search->translations($source) as $tr) {
+            $paths[] = $tr['path'];
+        }
+        if (!in_array($page->path, $paths, true)) {
+            $paths[] = $page->path;
+        }
+        if (count($paths) < 2) {
+            return $none;
+        }
+        $src = $source === $page->path ? $d : $this->repo->descriptor($source);
+        $list = [];
+        foreach (array_unique($paths) as $p) {
+            if (!$this->repo->pageExists($p) || !$this->acl->canRead($user, $p)) {
+                continue;
+            }
+            $pd = $p === $page->path ? $d : $this->repo->descriptor($p);
+            if ($p !== $source && $pd->translationOf !== $source) {
+                continue;                       // index entry out of date
+            }
+            $lang = $this->pageLang($pd);
+            $list[] = [
+                'path' => self::viewPath($p),
+                'lang' => $lang,
+                'name' => $this->t->langName($lang),
+                'current' => $p === $page->path,
+                'original' => $p === $source,
+                'outdated' => $p !== $source && $pd->translationRev < $src->revision,
+            ];
+        }
+        if (count($list) < 2) {
+            return $none;
+        }
+        usort($list, static fn($a, $b) => [$a['original'] ? 0 : 1, $a['name']] <=> [$b['original'] ? 0 : 1, $b['name']]);
+        $outdated = null;
+        if ($source !== $page->path && $d->translationRev < $src->revision) {
+            $outdated = ['source' => self::viewPath($source), 'source_path' => $source, 'rev' => $d->translationRev, 'now' => $src->revision];
+        }
+        $suggest = null;
+        $ui = $this->t->lang();
+        if ($this->pageLang($d) !== $ui) {
+            foreach ($list as $l) {
+                if ($l['lang'] === $ui && !$l['current']) {
+                    $suggest = $l;
+                    break;
+                }
+            }
+        }
+        return ['list' => $list, 'outdated' => $outdated, 'suggest' => $suggest];
     }
 
     /** Deleting / moving changes files without a new revision: let Git sync pick it up. */
@@ -125,6 +204,44 @@ final class PageController extends BaseController
     {
         $site = $this->site();
         return $site !== null ? $this->svc?->review($site)->info($path) : null;
+    }
+
+    /** "Recently viewed" of signed-in users (not for frozen versions). */
+    private function rememberVisit(User $user, string $path, string $title): void
+    {
+        $site = $this->site();
+        if ($this->lists !== null && $site !== null && $user->isAuthenticated() && !$site->isVersion()) {
+            try {
+                $this->lists->visit($user, $site->id, $path, $title);
+            } catch (\Throwable) {
+                // a full disk must not break reading
+            }
+        }
+    }
+
+    /** POST /favorite — adds or removes the page / folder (field "path") from the user's favorites. */
+    public function favorite(ServerRequestInterface $req, ResponseInterface $res): ResponseInterface
+    {
+        $user = $this->user($req);
+        $site = $this->site();
+        if (!$user->isAuthenticated() || $this->lists === null || $site === null) {
+            $this->deny($req);
+        }
+        try {
+            $path = PathGuard::normalize($this->str($this->body($req), 'path'));
+        } catch (InvalidPathException) {
+            $this->notFound($req);
+        }
+        $isFolder = $this->repo->folderExists($path);
+        if (!$isFolder && !$this->repo->pageExists($path)) {
+            $this->notFound($req);
+        }
+        if (!($isFolder ? $this->acl->canReadFolder($user, $path) : $this->acl->canRead($user, $path))) {
+            $this->deny($req);
+        }
+        $on = $this->lists->toggleFavorite($user, $site->id, $path, $this->repo->titleOf($path));
+        View::flash('success', $this->t->t($on ? 'favorite_added' : 'favorite_removed'));
+        return $this->redirectToPage($res, $path);
     }
 
     /** Anonymous view counter (site setting "statistics"). */
@@ -145,8 +262,10 @@ final class PageController extends BaseController
     private function siblings(User $user, string $path): array
     {
         $pages = [];
-        foreach ($this->repo->children(PathGuard::parent($path)) as $c) {
-            if ($c['type'] === 'page' && $this->acl->canRead($user, $c['path'])) {
+        $folder = PathGuard::parent($path);
+        foreach ($this->repo->children($folder) as $c) {
+            if ($c['type'] === 'page' && $this->acl->canRead($user, $c['path'])
+                && ($c['path'] === $path || !PageRepository::isSideTranslation($c, $folder))) {
                 $pages[] = $c;
             }
         }
@@ -187,10 +306,11 @@ final class PageController extends BaseController
             $index = null;
         }
         $this->recordView($req, $path === '' ? PageRepository::INDEX : $path);
+        $this->rememberVisit($user, $path, $index?->title() ?: $this->repo->titleOf($path));
         $children = [];
         foreach ($this->repo->children($path) as $c) {
             $ok = $c['type'] === 'folder' ? $this->acl->canReadFolder($user, $c['path']) : $this->acl->canRead($user, $c['path']);
-            if ($ok) {
+            if ($ok && !(PageRepository::isSideTranslation($c, $path) && $this->repo->pageExists($c['tof']))) {
                 $children[] = $c;
             }
         }
@@ -209,6 +329,7 @@ final class PageController extends BaseController
             'meta' => $this->repo->folderMeta($path),
             'min_read' => $minRead,
             'min_edit' => $minEdit,
+            'approvals_effective' => $this->repo->approvalsRequired($path),
             'roles' => Role::ALL,
             'breadcrumbs' => $this->view->breadcrumbs($path),
             'can_edit' => $canEdit,
@@ -217,9 +338,12 @@ final class PageController extends BaseController
             'can_move' => $this->canMove($user, $path, true),
             'pdf_layouts' => $this->layouts->all(),
             'is_root' => $path === '',
+            'fav_path' => $path,
             'page_templates' => $canEdit && $site !== null && $this->svc !== null
                 ? $this->svc->templates($site, $this->t->lang())->all() : [],
             'pending' => $canEdit && $index !== null ? $this->pending($indexPath) : null,
+            'languages' => $index !== null ? $this->languages($index, $user) : ['list' => [], 'outdated' => null, 'suggest' => null],
+            'can_translate' => $index !== null && $canEdit && !($site?->isVersion()),
         ]);
     }
 
@@ -266,6 +390,31 @@ final class PageController extends BaseController
             . ($template !== '' && \Pdocu\Content\TextBlocks::validName($template) ? '&template=' . $template : ''));
     }
 
+    /** POST /order — new sort order of a folder's contents (drag and drop in the navigation). */
+    public function order(ServerRequestInterface $req, ResponseInterface $res): ResponseInterface
+    {
+        $b = $this->body($req);
+        $user = $this->user($req);
+        try {
+            $folder = PathGuard::normalize($this->str($b, 'folder'));
+        } catch (InvalidPathException) {
+            return $this->json($res, ['error' => 'Invalid folder'], 400);
+        }
+        if (!$this->repo->folderExists($folder)) {
+            return $this->json($res, ['error' => 'Not found'], 404);
+        }
+        if (!$user->hasRole(Role::EDITOR) || !$this->acl->canEditFolder($user, $folder)) {
+            return $this->json($res, ['error' => $this->t->t('err_no_edit')], 403);
+        }
+        $names = array_values(array_filter(is_array($b['names'] ?? null) ? $b['names'] : [], 'is_string'));
+        $changed = $this->repo->reorder($folder, array_slice($names, 0, 2000));
+        if ($changed > 0) {
+            $this->gitDirty();
+            $this->audit($req, 'folder.order', ['path' => $folder, 'items' => count($names)]);
+        }
+        return $this->json($res, ['ok' => true, 'changed' => $changed]);
+    }
+
     /** POST /folder/{path} — folder settings. */
     public function folderSettings(ServerRequestInterface $req, ResponseInterface $res, array $args): ResponseInterface
     {
@@ -286,6 +435,7 @@ final class PageController extends BaseController
             $e = $this->str($b, 'acl_edit');
             $meta->aclRead = Role::isValid($r) ? $r : null;
             $meta->aclEdit = Role::isValid($e) ? $e : null;
+            $meta->approvals = max(0, min(3, (int)$this->str($b, 'approvals', (string)$meta->approvals)));
         }
         $this->repo->saveFolderMeta($path, $meta);
         $this->audit($req, "folder.settings", ["path" => $path]);
@@ -347,6 +497,106 @@ final class PageController extends BaseController
         $this->audit($req, "page.delete", ["path" => $path]);
         View::flash('success', $this->t->t($trash !== null ? 'moved_to_trash' : 'deleted'));
         return $this->redirectToPage($res, PathGuard::parent($path));
+    }
+
+    /** The original of a page's language group (the page itself when it is not a translation). */
+    private function sourceOf(string $path): string
+    {
+        $tof = $this->repo->descriptor($path)->translationOf;
+        return $tof !== '' && $this->repo->pageExists($tof) ? $tof : $path;
+    }
+
+    private function translateGuard(ServerRequestInterface $req, string $path): string
+    {
+        $user = $this->user($req);
+        if ($this->repo->folderExists($path) && PathGuard::basename($path) !== PageRepository::INDEX) {
+            $path = PathGuard::join($path, PageRepository::INDEX);
+        }
+        if (!$this->repo->pageExists($path) || $this->site()?->isVersion()) {
+            $this->notFound($req);
+        }
+        if (!$this->acl->canRead($user, $path) || !$user->hasRole(Role::EDITOR)) {
+            $this->deny($req, $this->t->t('err_no_edit'));
+        }
+        return $this->sourceOf($path);
+    }
+
+    /** GET /translate/{path} — create a translation of a page. */
+    public function translateForm(ServerRequestInterface $req, ResponseInterface $res, array $args): ResponseInterface
+    {
+        $source = $this->translateGuard($req, $this->path($req, $args));
+        $user = $this->user($req);
+        $have = [$this->pageLang($this->repo->descriptor($source)) => true];
+        foreach ($this->search->translations($source) as $tr) {
+            $have[$tr['lang'] !== '' ? $tr['lang'] : $this->pageLang(new Descriptor())] = true;
+        }
+        $langs = [];
+        foreach ($this->t->languages() as $l) {
+            $langs[] = ['code' => $l, 'name' => $this->t->langName($l), 'exists' => isset($have[$l])];
+        }
+        $name = PathGuard::basename($source);
+        return $this->view->render($req, $res, 'translate.twig', [
+            'source' => $source,
+            'path' => self::viewPath($source),
+            'active_path' => $source,
+            'title' => $this->repo->titleOf($source),
+            'source_lang' => $this->t->langName($this->pageLang($this->repo->descriptor($source))),
+            'langs' => $langs,
+            'name' => $name === PageRepository::INDEX ? PathGuard::basename(PathGuard::parent($source)) ?: 'home' : $name,
+            'parent' => PathGuard::parent($source),
+            'folders' => $this->folderChoices($user, null),
+            'translations' => $this->search->translations($source),
+            'breadcrumbs' => $this->view->breadcrumbs($source),
+        ]);
+    }
+
+    /** POST /translate/{path} — copies the original as the start of a translation and opens the editor. */
+    public function translate(ServerRequestInterface $req, ResponseInterface $res, array $args): ResponseInterface
+    {
+        $source = $this->translateGuard($req, $this->path($req, $args));
+        $user = $this->user($req);
+        $b = $this->body($req);
+        $lang = Descriptor::validLang($this->str($b, 'lang_other') !== '' ? $this->str($b, 'lang_other') : $this->str($b, 'lang'));
+        try {
+            $folder = PathGuard::normalize($this->str($b, 'folder'));
+            $slug = PathGuard::slugify($this->str($b, 'name'));
+            $to = PathGuard::join($folder, $slug);
+        } catch (InvalidPathException) {
+            $to = '';
+            $folder = '';
+        }
+        if ($lang === '' || $to === '' || $slug === '') {
+            View::flash('error', $this->t->t('err_translation_input'));
+            return $this->redirect($res, '/translate/' . $source);
+        }
+        if (!$this->repo->folderExists($folder) || !$this->acl->canEditFolder($user, $folder)) {
+            View::flash('error', $this->t->t('err_move_target'));
+            return $this->redirect($res, '/translate/' . $source);
+        }
+        if ($this->repo->pageExists($to) || $this->repo->folderExists($to)) {
+            View::flash('error', $this->t->t('err_exists', ['path' => $to]));
+            return $this->redirect($res, '/translate/' . $source);
+        }
+        $orig = $this->repo->load($source);
+        $d = new Descriptor();
+        $d->title = $orig->title();
+        $d->tags = $orig->descriptor->tags;
+        $d->status = 'draft';
+        $d->lang = $lang;
+        $d->translationOf = $source;
+        $d->translationRev = 0;
+        $d->comment = $this->t->t('translation_started', ['lang' => $this->t->langName($lang)]);
+        // links and images keep working from the new folder
+        $md = \Pdocu\Content\LinkRewriter::rewrite($orig->markdown, PathGuard::parent($source), $folder, static fn() => null);
+        $page = new \Pdocu\Content\Page($to, $md, $d);
+        $site = $this->site();
+        if ($site === null || $this->svc === null) {
+            $this->deny($req);
+        }
+        $r = $this->svc->writer($site)->submit($page, $user, $site->review, $this->repo->approvalsRequired($to));
+        $this->audit($req, 'page.translate', ['path' => $to, 'of' => $source, 'lang' => $lang]);
+        View::flash('success', $this->t->t('translation_created', ['lang' => $this->t->langName($lang)]));
+        return $this->redirect($res, '/edit/' . $to);
     }
 
     /** GET /move/{path} — rename / move form. */

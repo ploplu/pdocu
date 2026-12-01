@@ -51,13 +51,13 @@ final class SearchIndex
     }
 
     /** @param list<string> $tags */
-    public function update(string $path, string $title, array $tags, string $markdown, string $status = 'published'): void
+    public function update(string $path, string $title, array $tags, string $markdown, string $status = 'published', array $extra = []): void
     {
-        AtomicFile::update($this->file, function (?string $raw) use ($path, $title, $tags, $markdown, $status) {
+        AtomicFile::update($this->file, function (?string $raw) use ($path, $title, $tags, $markdown, $status, $extra) {
             $d = $raw ? json_decode($raw, true) : null;
             $d = is_array($d) ? $d : ['docs' => [], 'terms' => []];
             self::removeFrom($d, $path);
-            self::addTo($d, $path, $title, $tags, $markdown, $status);
+            self::addTo($d, $path, $title, $tags, $markdown, $status, $extra);
             $this->data = $d;
             return (string)json_encode($d, JSON_UNESCAPED_UNICODE);
         });
@@ -85,7 +85,7 @@ final class SearchIndex
             }
             self::addTo($d, $p, $page->title(), $page->descriptor->tags,
                 $page->markdown . "
-" . $page->descriptor->attachmentText(), $page->descriptor->status);
+" . $page->descriptor->attachmentText(), $page->descriptor->status, self::extra($page->descriptor));
             $n++;
         }
         AtomicFile::update($this->file, static fn() => (string)json_encode($d, JSON_UNESCAPED_UNICODE));
@@ -106,7 +106,28 @@ final class SearchIndex
         }
     }
 
-    private static function addTo(array &$d, string $path, string $title, array $tags, string $markdown, string $status): void
+    /** Page metadata kept in the index besides the text (language, original of a translation). */
+    public static function extra(\Pdocu\Content\Descriptor $d): array
+    {
+        return array_filter(['lang' => $d->lang, 'tof' => $d->translationOf], static fn($v) => $v !== '');
+    }
+
+    /**
+     * Translations of a page (pages whose "translation of" is $source).
+     * @return list<array{path:string,lang:string,title:string}>
+     */
+    public function translations(string $source): array
+    {
+        $out = [];
+        foreach ($this->load()['docs'] as $path => $doc) {
+            if (($doc['tof'] ?? '') === $source && (string)$path !== $source) {
+                $out[] = ['path' => (string)$path, 'lang' => (string)($doc['lang'] ?? ''), 'title' => (string)($doc['title'] ?? '')];
+            }
+        }
+        return $out;
+    }
+
+    private static function addTo(array &$d, string $path, string $title, array $tags, string $markdown, string $status, array $extra = []): void
     {
         $plain = self::plainText($markdown);
         $d['docs'][$path] = [
@@ -114,7 +135,7 @@ final class SearchIndex
             'tags' => array_values($tags),
             'excerpt' => mb_substr($plain, 0, 240),
             'status' => $status,
-        ];
+        ] + $extra;
         $weights = [];
         foreach (self::tokenize($plain) as $t) {
             $weights[$t] = ($weights[$t] ?? 0) + 1;

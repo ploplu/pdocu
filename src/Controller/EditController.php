@@ -39,6 +39,7 @@ final class EditController extends BaseController
         private readonly \Pdocu\Content\MediaStore $media,
         private readonly ?\Pdocu\Site\SiteContext $ctx = null,
         private readonly ?\Pdocu\Site\SiteServices $svc = null,
+        private readonly string $drawio = '',
     ) {
         parent::__construct($basePath);
     }
@@ -125,6 +126,8 @@ final class EditController extends BaseController
         $prefix = $this->links->mediaPrefix($folder);
         $user = $this->user($req);
         $isIndex = PathGuard::basename($page->path) === PageRepository::INDEX;
+        $res = $this->drawio !== '' && preg_match('#^(https://[^/]+)#i', $this->drawio, $o)
+            ? $res->withHeader('X-Pdocu-Frame-Src', $o[1]) : $res;
         return $this->view->render($req, $res, 'edit.twig', [
             'cancel_path' => $isIndex || !$isNew ? ($isIndex ? $folder : $page->path) : $folder,
             'page' => $page,
@@ -149,7 +152,11 @@ final class EditController extends BaseController
             'attachment_max' => $this->media->attachmentMaxBytes(),
             'attachment_types' => $this->media->attachmentTypes(),
             'pending' => $pending,
-            'needs_review' => \Pdocu\Content\PageWriter::needsReview($this->reviewOn(), $user),
+            'needs_review' => \Pdocu\Content\PageWriter::needsReview($this->reviewOn(), $user, $this->repo->approvalsRequired($page->path)),
+            'approvals_needed' => $this->repo->approvalsRequired($page->path),
+            'languages' => array_values(array_unique(array_filter([...$this->t->languages(), $page->descriptor->lang]))),
+            'translation' => $this->translationInfo($page->descriptor),
+            'drawio_url' => $this->drawioUrl(),
         ], $status);
     }
 
@@ -171,6 +178,22 @@ final class EditController extends BaseController
         $d->status = in_array($status, Descriptor::STATUSES, true) ? $status : 'published';
         $d->comment = mb_substr($this->str($b, 'comment'), 0, 500);
         $d->setReviewDue($this->str($b, 'review_due'));
+        if (array_key_exists('lang', $b)) {
+            $d->lang = Descriptor::validLang($this->str($b, 'lang'));
+            $tof = trim($this->str($b, 'translation_of'), '/ ');
+            if ($tof === '') {
+                $d->translationOf = '';
+                $d->translationRev = 0;
+            } elseif ($tof !== $path && PathGuard::isValid($tof) && $this->repo->pageExists($tof)) {
+                if ($tof !== $old->translationOf) {
+                    $d->translationRev = 0;
+                }
+                $d->translationOf = $tof;
+            }
+            if ($d->translationOf !== '' && $this->str($b, 'translation_sync') === '1') {
+                $d->translationRev = $this->repo->descriptor($d->translationOf)->revision;
+            }
+        }
         if ($this->acl->isAdmin($user)) {
             $r = $this->str($b, 'acl_read');
             $e = $this->str($b, 'acl_edit');
@@ -215,7 +238,7 @@ final class EditController extends BaseController
         $writer = $site !== null && $this->svc !== null ? $this->svc->writer($site) : null;
         try {
             if ($writer !== null) {
-                $r = $writer->submit($page, $user, $this->reviewOn());
+                $r = $writer->submit($page, $user, $this->reviewOn(), $this->repo->approvalsRequired($path));
             } else {
                 $d->createdBy = $existing === null ? $user->name : $d->createdBy;
                 $d->createdAt = $existing === null ? self::now() : $d->createdAt;
@@ -224,7 +247,7 @@ final class EditController extends BaseController
                 $d->revision = $old->revision + 1;
                 $this->repo->save($page);
                 $this->history->record($path, $page->markdown, $d);
-                $this->search->update($path, $d->title, $d->tags, $page->markdown . "\n" . $d->attachmentText(), $d->status);
+                $this->search->update($path, $d->title, $d->tags, $page->markdown . "\n" . $d->attachmentText(), $d->status, \Pdocu\Search\SearchIndex::extra($d));
                 $r = ['state' => 'published', 'revision' => $d->revision];
             }
         } catch (InvalidPathException $e) {
@@ -292,6 +315,22 @@ final class EditController extends BaseController
         return $this->links->attachments($page->folder(), $page->descriptor->attachments);
     }
 
+    /** The original of a translation and whether the translation is behind it. */
+    private function translationInfo(Descriptor $d): ?array
+    {
+        if ($d->translationOf === '' || !$this->repo->pageExists($d->translationOf)) {
+            return null;
+        }
+        $src = $this->repo->descriptor($d->translationOf);
+        return ['path' => $d->translationOf, 'title' => $src->title, 'rev' => $src->revision, 'outdated' => $d->translationRev < $src->revision];
+    }
+
+    /** draw.io editor (Admin → Appearance → Diagrams), '' = switched off. */
+    private function drawioUrl(): string
+    {
+        return $this->drawio;
+    }
+
     /** Identifies the version an editor session started from (revision numbers are strictly increasing). */
     private static function baseToken(Descriptor $d): string
     {
@@ -302,6 +341,7 @@ final class EditController extends BaseController
     {
         return $a->title === $b->title && $a->tags === $b->tags && $a->major === $b->major && $a->minor === $b->minor
             && $a->status === $b->status && $a->aclRead === $b->aclRead && $a->aclEdit === $b->aclEdit && $a->reviewDue === $b->reviewDue
+            && $a->lang === $b->lang && $a->translationOf === $b->translationOf && $a->translationRev === $b->translationRev
             && array_map(fn($x) => [$x['file'], $x['name']], $a->attachments) === array_map(fn($x) => [$x['file'], $x['name']], $b->attachments);
     }
 

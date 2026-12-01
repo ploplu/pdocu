@@ -46,7 +46,8 @@ final class SiteServices
      */
     private function cached(Site $site, string $key, callable $make): object
     {
-        return $this->cache[$site->id][$key] ??= $make();
+        // a frozen version shares the id of its site but has its own storage
+        return $this->cache[$site->id . '|' . $site->version][$key] ??= $make();
     }
 
     public function repo(Site $site): PageRepository
@@ -135,6 +136,28 @@ final class SiteServices
     public function apiTokens(Site $site): \Pdocu\Api\ApiTokenStore
     {
         return $this->cached($site, \Pdocu\Api\ApiTokenStore::class, fn() => new \Pdocu\Api\ApiTokenStore($this->dir($site) . '/api-tokens.json'));
+    }
+
+    /** Disk usage and history cleanup rules. */
+    public function storage(Site $site): \Pdocu\Ops\Storage
+    {
+        return $this->cached($site, \Pdocu\Ops\Storage::class, fn() => new \Pdocu\Ops\Storage($this->dir($site)));
+    }
+
+    /** Frozen documentation versions of a site (always of the live site). */
+    public function versions(Site $site): VersionStore
+    {
+        return $this->cached($site, VersionStore::class, fn() => new VersionStore($this->dir($site)));
+    }
+
+    /** The read-only site object of a frozen version, or null when it does not exist. */
+    public function versionSite(Site $site, string $slug): ?Site
+    {
+        if ($site->isVersion() || !VersionStore::validSlug($slug)) {
+            return null;
+        }
+        $v = $this->versions($site)->get($slug);
+        return $v === null ? null : $site->asVersion($slug, $v['label']);
     }
 
     public function dataDir(Site $site): string

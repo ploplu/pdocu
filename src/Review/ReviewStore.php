@@ -25,7 +25,8 @@ final class ReviewStore
         return $this->dir . '/' . str_replace('/', '~', PathGuard::normalize($path));
     }
 
-    public function put(Page $page, string $author, int $baseRevision): void
+    /** @param int $needed approvals required before the change is published (folder setting, at least 1) */
+    public function put(Page $page, string $author, int $baseRevision, int $needed = 1): void
     {
         AtomicFile::ensureDir($this->dir);
         $b = $this->base($page->path);
@@ -39,11 +40,14 @@ final class ReviewStore
             'base' => $prev !== null && $prev['author'] === $author ? $prev['base'] : $baseRevision,
             'comment' => $page->descriptor->comment,
             'new' => $baseRevision === 0,
+            'needed' => max(1, min(3, $needed)),
+            // a new version of the change needs all approvals again
+            'approvals' => [],
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
         $this->clearDecision($page->path);
     }
 
-    /** @return array{path:string,author:string,at:string,base:int,comment:string,new:bool}|null */
+    /** @return array{path:string,author:string,at:string,base:int,comment:string,new:bool,needed:int,approvals:list<array{by:string,at:string,note:string}>}|null */
     public function info(string $path): ?array
     {
         $raw = AtomicFile::read($this->base($path) . '.json');
@@ -58,7 +62,30 @@ final class ReviewStore
             'base' => (int)($j['base'] ?? 0),
             'comment' => (string)($j['comment'] ?? ''),
             'new' => (bool)($j['new'] ?? false),
+            'needed' => max(1, (int)($j['needed'] ?? 1)),
+            'approvals' => array_values(array_filter((array)($j['approvals'] ?? []), 'is_array')),
         ];
+    }
+
+    /**
+     * Records one approval of a change that needs several.
+     * @return int approvals so far (0 when the approver had approved already or is the author)
+     */
+    public function addApproval(string $path, string $by, string $note): int
+    {
+        $count = 0;
+        AtomicFile::update($this->base($path) . '.json', static function (?string $raw) use ($by, $note, &$count) {
+            $j = $raw !== null ? json_decode($raw, true) : null;
+            $j = is_array($j) ? $j : [];
+            $list = array_values(array_filter((array)($j['approvals'] ?? []), 'is_array'));
+            if (($j['author'] ?? '') !== $by && !in_array($by, array_column($list, 'by'), true)) {
+                $list[] = ['by' => $by, 'at' => gmdate('Y-m-d\TH:i:s\Z'), 'note' => $note];
+                $count = count($list);
+            }
+            $j['approvals'] = $list;
+            return (string)json_encode($j, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        });
+        return $count;
     }
 
     public function has(string $path): bool

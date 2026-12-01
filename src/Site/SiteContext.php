@@ -17,6 +17,11 @@ final class SiteContext
     private string $scheme = 'http';
     private string $port = '';
     private string $resolvedBy = '';
+    /** the live site while a frozen version of it is shown */
+    private ?Site $versionOf = null;
+    private string $livePrefix = '';
+    /** request path inside the site (without base path, site and version prefix) */
+    private string $innerPath = '/';
 
     public function __construct(
         private readonly SiteRegistry $registry,
@@ -30,6 +35,43 @@ final class SiteContext
         $this->site = $site;
         $this->prefix = $prefix;
         $this->resolvedBy = $by;
+    }
+
+    /** Shows the frozen version $version (of the active site) below "<prefix>/v/<slug>". */
+    public function enterVersion(Site $version): void
+    {
+        $this->versionOf = $this->site;
+        $this->livePrefix = $this->prefix;
+        $this->site = $version;
+        $this->prefix .= '/v/' . $version->version;
+    }
+
+    /** The live site of the frozen version being shown (null = the live content is shown). */
+    public function versionOf(): ?Site
+    {
+        return $this->versionOf;
+    }
+
+    /** The live site: the active site, or the site of the version being shown. */
+    public function liveSite(): Site
+    {
+        return $this->versionOf ?? $this->site();
+    }
+
+    /** Base for links into the live content of the active site. */
+    public function liveBase(): string
+    {
+        return $this->basePath . ($this->versionOf !== null ? $this->livePrefix : $this->prefix);
+    }
+
+    public function setInnerPath(string $path): void
+    {
+        $this->innerPath = $path === '' ? '/' : $path;
+    }
+
+    public function innerPath(): string
+    {
+        return $this->innerPath;
     }
 
     /**

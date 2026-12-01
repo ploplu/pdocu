@@ -166,7 +166,7 @@ wizard instead creates a local superadmin account). Later changes are made in
 
 ## Admin menu
 
-**Admin** in the header opens the administration. The menu has two parts.
+**This site** and **General** in the header open the administration (superadmins see both).
 
 **This site** (admins of the current site):
 
@@ -189,6 +189,9 @@ wizard instead creates a local superadmin account). Later changes are made in
 - **Reports:** broken links, pages nothing links to, unused files, review dates, usage.
 - **Reviews:** changes waiting for approval.
 - **Recycle bin:** deleted pages and folders.
+- **Versions:** frozen documentation versions (see [Documentation versions](#documentation-versions)).
+- **Static export:** the whole site as static HTML (see [Static export](#static-export)).
+- **Storage:** disk usage and history cleanup (see [Storage](#storage-and-history-cleanup)).
 - **API tokens** (see [REST API](#rest-api)).
 - **Audit log** of the site, with filters and CSV export.
 - **Git sync** (superadmins only, see [Git sync](#git-sync)).
@@ -199,7 +202,7 @@ wizard instead creates a local superadmin account). Later changes are made in
 - **Local users.**
 - **Superadmins.**
 - **Sign-in & security** (see below).
-- **Appearance:** theme, branding, custom CSS and the PlantUML server.
+- **Appearance:** theme, branding, custom CSS, the PlantUML server and the draw.io editor.
 - **PDF layouts.**
 - **Backups** (see [Backup](#backup)).
 - **Audit log** of the whole installation.
@@ -486,14 +489,33 @@ Besides standard Markdown (GitHub flavour: tables, task lists, strikethrough):
 | ` ```mermaid ` code block | a Mermaid diagram, drawn in the browser |
 | ` ```plantuml ` code block | a PlantUML diagram (needs a PlantUML server, Admin → Appearance) |
 | `{{snippet name}}` on a line of its own | the text of a reusable snippet (Admin → Templates & snippets) |
+| `{{include path}}` on a line of its own | the text of another page (relative or `/absolute` path; only for readers who may read it) |
+| `$E = mc^2$` inline, `$$ … $$` or a ` ```math ` block | a math formula (KaTeX, bundled) |
 | `[text](other-page)`, `[text](../folder/page#section)`, `[text](/folder/page)` | links to other pages (relative, or from the site root) |
 
 Every heading gets a `#` permalink on hover; clicking it copies the address of that section.
 
+**Includes:** the included page's leading `# title` is left out and its relative links and images
+are adjusted to the including page. Readers who may not read the included page see a "page not
+found" box instead (the same as for a missing page). Includes follow when the page is moved, and
+the link report counts them.
+
+**Math:** `$…$` is a formula only when no space follows the opening and none precedes the closing
+`$`, and the closing `$` is not followed by a digit — "costs $5 and $10" stays text. Formulas
+are drawn in the browser with KaTeX; in PDF and HTML exports they appear as their TeX source
+(the static export draws them).
+
+**draw.io diagrams:** the editor's **◇ Diagram** button opens draw.io. The diagram is saved as a
+PNG in `_media/` that contains the drawing itself, so it shows everywhere like an image (also in
+PDF exports) and the same button opens it again for editing (it lists the diagrams of the page).
+By default the editor is loaded from `https://embed.diagrams.net`; it runs in the browser and the
+diagram is not sent to that server. **Admin → Appearance → Diagrams** sets your own server
+(e.g. `docker run -d -p 8443:8443 jgraph/drawio`) or `off`.
+
 PlantUML: pdocu (not the reader's browser) sends the diagram text to the configured server and
 caches the image in `data/cache/diagrams`. For internal documentation run your own server, e.g.
-`docker run -d -p 8080:8080 plantuml/plantuml-server:jetty`. In PDF and HTML exports diagrams
-appear as their source text.
+`docker run -d -p 8080:8080 plantuml/plantuml-server:jetty`. In PDF and HTML exports Mermaid and
+PlantUML diagrams appear as their source text (the static export draws Mermaid diagrams).
 
 ### Page templates and snippets
 
@@ -544,11 +566,43 @@ Optional per site (**Admin → Site settings → Review and approval**). When on
 
 Pending changes live in `data/sites/<site>/review/`.
 
+### Several approvals (four-eyes principle)
+
+In a folder's settings (admins), **Approvals required** (1–3) applies to the folder and everything
+below it. Every change there — also by admins, also through the API — waits in **Reviews** until
+that many admins other than the author have approved it. Approvals are counted per pending
+version: when the author changes the pending text, the approvals start again. Moving, importing
+and find & replace (admin tools) are not held back.
+
+### Translations
+
+Pages can exist in several languages:
+
+- **⋯ → Translate** on a page copies it as a draft in another language (a page next to it, e.g.
+  `install-de`, or in another folder) and opens the editor. In the editor, **Language** and
+  **Translation of** can also be set by hand.
+- Readers see the languages of a page as a bar under the title, and a hint when the page exists in
+  their interface language. Translations in the same folder as their original are not listed
+  separately in the navigation.
+- When the original changes, its translations show **outdated** until a translator ticks
+  *This translation is up to date with the original* in the editor.
+- Moving the original keeps its translations linked.
+
+Stored in the page's XML descriptor: `<language>de</language>` and
+`<translation of="guides/install" rev="7"/>`.
+
 ### Review dates
 
 The editor has an optional **Review by** date. When it has passed, editors see a notice on the
 page, and **Admin → Reports → Review dates** lists due pages together with pages that were not
 changed for a chosen number of months.
+
+### Navigation order
+
+Editors click **Reorder** below the navigation, drag pages and folders within their folder and
+click **Done**; the order is saved right away. It is the *sort position* of the folder settings
+and page metadata (no new page revision). Items with the same position are listed folders first,
+then by title.
 
 ## Editor
 
@@ -564,6 +618,9 @@ Toast UI Editor (bundled, no CDN):
 
 ### Reading
 
+- **Favorites and recently viewed:** the ☆ button next to a page or folder adds it to the
+  favorites in the user menu, which also lists the pages viewed last (signed-in users, across all
+  sites). Stored per person in `data/auth/lists/`.
 - **Breadcrumbs** above the page, **previous / next** page of the folder below it, and
   **related pages** (pages that share tags).
 - **⋯ menu:** copy the page's address, print (a print stylesheet leaves out navigation and
@@ -1121,6 +1178,55 @@ practice.
 reviews, imports, role and setting changes, API tokens, sign-ins); superadmins see every site under
 General → Audit log. Filter by user, event, date and text; **Export CSV** downloads the selection.
 The log itself is `data/audit.log` (JSON lines).
+
+## Documentation versions
+
+**Admin → Versions** (site admins) freezes the current content as a read-only version, e.g. `2.1`
+when it is released, and the live content continues as the next version:
+
+- Readers switch with the version picker above the navigation; it keeps the page when it exists in
+  the other version. Old versions show a notice with a link to the current one.
+- Version addresses: `/v/2.1/p/guides/install` (with a site prefix: `/s/erp/v/2.1/…`). Nobody can
+  change a version; edit buttons are hidden and changes are refused.
+- Each version has its own search. Page histories are not copied.
+- Stored in `data/sites/<site>/versions/<slug>/` (content and search index) and `versions.json`
+  (names, and the name of the live content, e.g. "2.2 (next)").
+- `php bin/pdocu.php version:create --site=<id> --slug=2.1 --label="Version 2.1"`, `version:list`,
+  `version:delete`.
+
+## Static export
+
+**Admin → Static export** downloads the whole site as static HTML in a ZIP file: one file per page
+(`guides/install.html`, `guides/index.html`), the navigation tree, breadcrumbs, previous / next,
+a search over all pages (works offline, no server needed), images and attachments, and the
+Mermaid / KaTeX scripts when pages use them. Choose whose view it is — *public* for publishing on
+the internet — and whether drafts are included. From the command line, e.g. nightly:
+
+    php bin/pdocu.php export:static --site=<id> --out=/var/www/docs-public --role=public [--drafts] [--force]
+
+## Storage and history cleanup
+
+**Admin → Storage** shows the disk usage of the site: pages, images and attachments, page history,
+frozen versions, recycle bin, pending reviews, search index and statistics, Git sync — and, for
+superadmins, the backups and the free disk space.
+
+The **history cleanup rules** keep the newest *N* revisions of every page and/or remove revisions
+older than *D* days (with both, a revision is removed only when it is beyond the newest *N* and
+older than *D* days; the current version always stays). The page shows what the rules would
+remove; **Clean up now** applies them, or switch on the daily automatic cleanup.
+`php bin/pdocu.php history:prune [--site=<id>] [--keep=N] [--days=N] [--dry-run]` does the same
+from cron. Rules: `data/sites/<site>/history-rules.json`.
+
+## Health check
+
+`GET /health` answers `{"status":"ok"}` (or `"warn"`, or `"fail"` with HTTP 503) for
+monitoring. It is answered before sessions and sign-in, so probes leave no traces. It checks that
+the data folder is writable, the free disk space (warn below 1 GB or 5 %, fail below 100 MB), the
+PHP extensions, that the configuration is readable and that scheduled backups are not overdue.
+
+With a token (Admin → Sign-in & security → Features, or `'health' => ['token' => '…']`) and
+`Authorization: Bearer <token>` (or `?token=<token>`), every check is listed with its details and
+the version. `'health' => ['enabled' => false]` switches it off.
 
 ## REST API
 

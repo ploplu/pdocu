@@ -80,6 +80,13 @@ final class SecurityMiddleware implements MiddlewareInterface
     private function headers(ServerRequestInterface $request, ResponseInterface $r): ResponseInterface
     {
         $imgSrc = "'self' data: blob:" . (($this->config['external_images'] ?? true) ? ' https:' : '');
+        // a page that embeds an external editor (draw.io on the edit page) names its origin
+        $frame = "'self'";
+        $extra = $r->getHeaderLine('X-Pdocu-Frame-Src');
+        if (preg_match('#^https://[a-z0-9.-]+(:\d+)?$#i', $extra)) {
+            $frame .= ' ' . $extra;
+        }
+        $r = $r->withoutHeader('X-Pdocu-Frame-Src');
         $csp = (string)($this->config['csp'] ?? '') ?: implode('; ', [
             "default-src 'self'",
             "script-src 'self'",
@@ -88,7 +95,7 @@ final class SecurityMiddleware implements MiddlewareInterface
             "img-src $imgSrc",
             "font-src 'self' data:",
             "connect-src 'self'",
-            "frame-src 'self'",
+            "frame-src $frame",
             "object-src 'none'",
             "base-uri 'self'",
             "form-action 'self'",

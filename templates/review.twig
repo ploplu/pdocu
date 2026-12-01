@@ -14,7 +14,7 @@
                 <thead><tr><th>{{ t('page') }}</th><th>{{ t('author') }}</th><th>{{ t('date') }}</th><th>{{ t('change_comment') }}</th><th></th></tr></thead>
                 {% for i in items %}
                     <tr>
-                        <td><a href="{{ url('review/' ~ i.path) }}">{{ i.title }}</a> {% if i.new %}<span class="badge">{{ t('new_page') }}</span>{% endif %}<br><small class="muted">/{{ i.path }}</small></td>
+                        <td><a href="{{ url('review/' ~ i.path) }}">{{ i.title }}</a> {% if i.new %}<span class="badge">{{ t('new_page') }}</span>{% endif %}{% if i.needed > 1 %} <span class="badge">{{ t('review_approvals_progress', {'count': i.approvals|length, 'needed': i.needed}) }}</span>{% endif %}<br><small class="muted">/{{ i.path }}</small></td>
                         <td>{{ i.author }}</td><td>{{ i.at|iso_date }}</td><td>{{ i.comment }}</td>
                         <td><a class="btn small" href="{{ url('review/' ~ i.path) }}">{{ t('review_view') }}</a></td>
                     </tr>

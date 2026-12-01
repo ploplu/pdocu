@@ -29,6 +29,12 @@ final class Descriptor
     public ?string $aclEdit = null;
     /** sort position among siblings (lower first; 100 = default, then by title) */
     public int $order = 100;
+    /** language of the page text ('' = the site's language) */
+    public string $lang = '';
+    /** translations: path of the original page ('' = not a translation) */
+    public string $translationOf = '';
+    /** revision of the original this translation is up to date with */
+    public int $translationRev = 0;
     /** date (YYYY-MM-DD) by which the page should be checked again ('' = none) */
     public string $reviewDue = '';
     /**
@@ -54,6 +60,13 @@ final class Descriptor
     public function reviewOverdue(?string $today = null): bool
     {
         return $this->reviewDue !== '' && $this->reviewDue <= ($today ?? date('Y-m-d'));
+    }
+
+    /** Language code: 2-3 letters, optional region ("de", "pt-br"); '' if invalid. */
+    public static function validLang(string $lang): string
+    {
+        $lang = strtolower(trim($lang));
+        return preg_match('/^[a-z]{2,3}(-[a-z0-9]{2,8})?$/', $lang) ? $lang : '';
     }
 
     public function versionLabel(): string
@@ -114,6 +127,13 @@ final class Descriptor
         if (($o = self::text($root, 'order')) !== '' && is_numeric($o)) {
             $d->order = (int)$o;
         }
+        $lang = self::text($root, 'language');
+        $d->lang = preg_match('/^[a-z]{2,3}(-[a-z0-9]{2,8})?$/i', $lang) ? strtolower($lang) : '';
+        if ($tr = self::el($root, 'translation')) {
+            $of = trim($tr->getAttribute('of'));
+            $d->translationOf = $of !== '' && PathGuard::isValid($of) ? $of : '';
+            $d->translationRev = max(0, (int)$tr->getAttribute('rev'));
+        }
         if ($rv = self::el($root, 'review')) {
             $d->setReviewDue($rv->getAttribute('due'));
         }
@@ -166,6 +186,15 @@ final class Descriptor
         $root->appendChild($doc->createElement('comment'))->appendChild($doc->createTextNode(self::x($this->comment)));
         if ($this->order !== 100) {
             $root->appendChild($doc->createElement('order', (string)$this->order));
+        }
+        if ($this->lang !== '') {
+            $root->appendChild($doc->createElement('language'))->appendChild($doc->createTextNode(self::x($this->lang)));
+        }
+        if ($this->translationOf !== '') {
+            $tr = $doc->createElement('translation');
+            $tr->setAttribute('of', self::x($this->translationOf));
+            $tr->setAttribute('rev', (string)$this->translationRev);
+            $root->appendChild($tr);
         }
         if ($this->reviewDue !== '') {
             $rv = $doc->createElement('review');

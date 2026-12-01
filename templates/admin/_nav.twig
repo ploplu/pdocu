@@ -17,6 +17,9 @@
             <a href="{{ url('admin/reports') }}" class="{{ active == 'reports' ? 'active' : '' }}">{{ icon('bar-chart') }} {{ t('reports') }}</a>
             <a href="{{ url('review') }}" class="{{ active == 'review' ? 'active' : '' }}">{{ icon('inbox') }} {{ t('reviews') }}</a>
             <a href="{{ url('admin/trash') }}" class="{{ active == 'trash' ? 'active' : '' }}">{{ icon('trash') }} {{ t('trash') }}</a>
+            <a href="{{ url('admin/versions') }}" class="{{ active == 'versions' ? 'active' : '' }}">{{ icon('layers') }} {{ t('doc_versions') }}</a>
+            <a href="{{ url('admin/export') }}" class="{{ active == 'export' ? 'active' : '' }}">{{ icon('download') }} {{ t('static_export') }}</a>
+            <a href="{{ url('admin/storage') }}" class="{{ active == 'storage' ? 'active' : '' }}">{{ icon('database') }} {{ t('storage') }}</a>
             {% if api_enabled %}<a href="{{ url('admin/api') }}" class="{{ active == 'api' ? 'active' : '' }}">{{ icon('code') }} {{ t('api_tokens') }}</a>{% endif %}
             <a href="{{ url('admin/audit') }}" class="{{ active == 'audit' ? 'active' : '' }}">{{ icon('list') }} {{ t('audit_log') }}</a>
             {% if is_superadmin and git_enabled %}<a href="{{ url('admin/git') }}" class="{{ active == 'git' ? 'active' : '' }}">{{ icon('git') }} {{ t('git_sync') }}</a>{% endif %}

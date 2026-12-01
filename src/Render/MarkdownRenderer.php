@@ -30,11 +30,17 @@ final class MarkdownRenderer
     private $label;
     /** @var (callable(string):?string)|null text of a reusable snippet by name */
     private $snippet;
+    /** @var (callable(string):?string)|null Markdown of another page of the site (no access check) */
+    private $include;
+    /** @var (callable(string):bool)|null may the reader see that page? (default for {{include}}) */
+    private $canRead;
 
-    public function __construct(?callable $label = null, ?callable $snippet = null)
+    public function __construct(?callable $label = null, ?callable $snippet = null, ?callable $include = null, ?callable $canRead = null)
     {
         $this->label = $label;
         $this->snippet = $snippet;
+        $this->include = $include;
+        $this->canRead = $canRead;
         $config = (new HtmlSanitizerConfig())
             ->allowSafeElements()
             ->allowRelativeLinks()
@@ -58,13 +64,17 @@ final class MarkdownRenderer
      * Diagrams: ```mermaid blocks are drawn in the browser; ```plantuml blocks become an image
      * when the link resolver offers diagramUrl() (a PlantUML server is configured).
      *
-     * @param array{anchors?:bool} $opts
+     * {{include path}} inserts another page (relative or "/absolute" path) when the reader may read it;
+     * opts['can_read'] replaces the reader check (exports for another audience).
+     *
+     * @param array{anchors?:bool,can_read?:callable} $opts
      * @return array{html:string,toc:list<array{level:int,id:string,text:string}>}
      */
     public function render(string $markdown, string $folder, LinkResolver $links, array $opts = []): array
     {
         $toc = [];
-        $markdown = $this->expandSnippets($markdown);
+        $markdown = $this->expandSnippets($markdown, [], $folder, $opts['can_read'] ?? $this->canRead);
+        [$markdown, $math] = Math::extract($markdown);
         $env = new Environment([
             'html_input' => 'allow',          // sanitized afterwards
             // file:/data: image URLs are needed for exports; the HTML sanitizer below
@@ -99,6 +109,7 @@ final class MarkdownRenderer
         $html = $this->callouts($html);
         $html = $this->diagrams($html, $links);
         $html = $this->tocPlaceholder($html, $toc);
+        $html = Math::restore($html, $math);
         if ($opts['anchors'] ?? false) {
             $html = preg_replace_callback('#<h([1-6]) id="([^"]+)">(.*?)</h\1>#s', static fn($m) =>
                 '<h' . $m[1] . ' id="' . $m[2] . '">' . $m[3] . '<a class="heading-anchor" href="#' . $m[2] . '" aria-hidden="true">#</a></h' . $m[1] . '>',
@@ -116,10 +127,13 @@ final class MarkdownRenderer
         return $v !== '' && $v !== $key ? $v : $fallback;
     }
 
-    /** Lines "{{snippet name}}" (outside code blocks) are replaced by the snippet's text. */
-    public function expandSnippets(string $markdown, array $seen = []): string
+    /**
+     * Lines "{{snippet name}}" and "{{include path}}" (outside code blocks) are replaced by the
+     * snippet's text or the other page's text (its links rebased to $folder, a leading "# title" left out).
+     */
+    public function expandSnippets(string $markdown, array $seen = [], string $folder = '', ?callable $canRead = null): string
     {
-        if ($this->snippet === null || count($seen) > 3 || !str_contains($markdown, '{{')) {
+        if (($this->snippet === null && $this->include === null) || count($seen) > 3 || !str_contains($markdown, '{{')) {
             return $markdown;
         }
         $out = [];
@@ -129,16 +143,49 @@ final class MarkdownRenderer
                 $fence = $m[1];
             } elseif ($fence !== null && preg_match('/^ {0,3}' . preg_quote($fence[0], '/') . '{' . strlen($fence) . ',}\s*$/', $line)) {
                 $fence = null;
-            } elseif ($fence === null && preg_match('/^ {0,3}\{\{\s*snippet[:\s]\s*([a-z0-9][a-z0-9_-]*)\s*\}\}\s*$/', $line, $m)
+            } elseif ($fence === null && $this->snippet !== null && preg_match('/^ {0,3}\{\{\s*snippet[:\s]\s*([a-z0-9][a-z0-9_-]*)\s*\}\}\s*$/', $line, $m)
                 && !in_array($m[1], $seen, true)) {
                 $text = ($this->snippet)($m[1]);
                 $line = $text === null
                     ? "> [!CAUTION]\n> " . $this->t('snippet_missing', 'Snippet not found') . ': ' . $m[1]
-                    : rtrim($this->expandSnippets(str_replace(["\r\n", "\r"], "\n", $text), [...$seen, $m[1]]));
+                    : rtrim($this->expandSnippets(str_replace(["\r\n", "\r"], "\n", $text), [...$seen, $m[1]], $folder, $canRead));
+            } elseif ($fence === null && $this->include !== null && preg_match('/^ {0,3}\{\{\s*include[:\s]\s*([^\s}]+)\s*\}\}\s*$/', $line, $m)) {
+                $line = $this->includePage($m[1], $seen, $folder, $canRead);
             }
             $out[] = $line;
         }
         return implode("\n", $out);
+    }
+
+    private function includePage(string $ref, array $seen, string $folder, ?callable $canRead): string
+    {
+        $missing = "> [!CAUTION]
+> " . $this->t('include_missing', 'Page not found') . ': ' . $ref;
+        $ref = preg_replace('/\.md$/i', '', rawurldecode(preg_replace('/[#?].*$/', '', $ref) ?? $ref)) ?? $ref;
+        $path = PathGuard::resolveRelative($folder, $ref);
+        if ($path === null || $path === '' || !PathGuard::isValid($path)) {
+            $path = $path === '' ? PageRepository::INDEX : null;
+        }
+        if ($path === null || in_array('page:' . $path, $seen, true)) {
+            return $missing;
+        }
+        $md = ($this->include)($path);
+        if ($md === null && PathGuard::basename($path) !== PageRepository::INDEX) {
+            $path = PathGuard::join($path, PageRepository::INDEX);      // a folder: its start page
+            $md = ($this->include)($path);
+        }
+        // pages the reader may not see are reported like missing ones (no hint that they exist)
+        if ($md === null || ($canRead !== null && !$canRead($path))) {
+            return $missing;
+        }
+        $md = str_replace(["
+", ""], "
+", $md);
+        $md = preg_replace('/^\s*# [^
+]*
++/', '', $md, 1) ?? $md;
+        $md = \Pdocu\Content\LinkRewriter::rewrite($md, PathGuard::parent($path), $folder, static fn() => null);
+        return rtrim($this->expandSnippets($md, [...$seen, 'page:' . $path], $folder, $canRead));
     }
 
     /** GitHub style callouts: "> [!NOTE]", "> [!TIP]", "> [!IMPORTANT]", "> [!WARNING]", "> [!CAUTION]". */

@@ -38,6 +38,10 @@ final class Site
     public bool $review = false;
     /** anonymous page view / search statistics */
     public bool $stats = true;
+    /** a frozen documentation version of the site (read-only), '' = the live content */
+    public string $version = '';
+    /** label of that version ("2.1", "Version 2.1 (LTS)") */
+    public string $versionLabel = '';
 
     public function __construct(public readonly string $id)
     {
@@ -61,6 +65,27 @@ final class Site
     public function historyVisibleTo(string $role): bool
     {
         return $this->historyRole === '' || Role::atLeast($role, $this->historyRole);
+    }
+
+    /**
+     * The read-only view of a frozen version: same id, roles and settings, its own storage
+     * below <site>/versions/<slug>/ (content, search index).
+     */
+    public function asVersion(string $slug, string $label): self
+    {
+        $v = clone $this;
+        $v->roles = clone $this->roles;
+        $v->dir = ($this->dir ?? 'sites/' . $this->id) . '/versions/' . $slug;
+        $v->version = $slug;
+        $v->versionLabel = $label;
+        $v->review = false;
+        $v->stats = false;
+        return $v;
+    }
+
+    public function isVersion(): bool
+    {
+        return $this->version !== '';
     }
 
     public function hasRoleMappings(): bool

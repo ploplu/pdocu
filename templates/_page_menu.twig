@@ -4,6 +4,7 @@
     <div class="menu-items">
         <button type="button" data-copy-url data-copied="{{ t('link_copied') }}">{{ icon('link') }} {{ t('copy_link') }}</button>
         <button type="button" data-print>{{ icon('printer') }} {{ t('print') }}</button>
+        {% if can_translate is defined and can_translate %}<a href="{{ url('translate/' ~ path) }}">{{ icon('globe') }} {{ t('translate') }}</a>{% endif %}
         {% if can_move %}<a href="{{ url('move/' ~ path) }}">{{ icon('move') }} {{ t('move_rename') }}</a>{% endif %}
         {% if can_delete %}
             <div class="menu-sep"></div>

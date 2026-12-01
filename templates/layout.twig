@@ -15,6 +15,7 @@
     {# resolves light/dark before the first paint (no flash) #}
     <script src="{{ asset('js/scheme.js') }}"></script>
     <link rel="stylesheet" href="{{ asset('css/app.css') }}">
+    {% if html is defined and html and 'class="math-' in html %}<link rel="stylesheet" href="{{ asset('vendor/katex/katex.min.css') }}">{% endif %}
     {% if theme.hasCss() %}<link rel="stylesheet" href="{{ root_url('theme/' ~ theme.id ~ '/theme.css') }}?v={{ theme.cssVersion() }}">{% endif %}
     {% if accent_color %}<style>:root { --accent: {{ accent_color }}; }</style>{% endif %}
     {% if custom_css %}<style>{{ custom_css|raw }}</style>{% endif %}
@@ -89,6 +90,16 @@
                     <div class="menu-label">{{ user.raw }}{% if user.local %} · {{ t('local_account') }}{% endif %}</div>
                     <div style="padding:2px 10px 8px"><span class="role-badge role-{{ role }}">{{ t('role_' ~ role) }}</span></div>
                     <a href="{{ root_url('account') }}">{{ icon('user') }} {{ t('my_account') }}</a>
+                    {% if my_lists and my_lists.favorites|length %}
+                        <div class="menu-sep"></div>
+                        <div class="menu-label">{{ icon('star') }} {{ t('favorites') }}</div>
+                        <div class="menu-scroll">{% for f in my_lists.favorites %}<a href="{{ f.url }}">{{ f.title }}{% if f.site %} <small class="muted">· {{ f.site }}</small>{% endif %}</a>{% endfor %}</div>
+                    {% endif %}
+                    {% if my_lists and my_lists.recent|length %}
+                        <div class="menu-sep"></div>
+                        <div class="menu-label">{{ icon('clock') }} {{ t('recently_viewed') }}</div>
+                        <div class="menu-scroll">{% for f in my_lists.recent %}<a href="{{ f.url }}">{{ f.title }}{% if f.site %} <small class="muted">· {{ f.site }}</small>{% endif %}</a>{% endfor %}</div>
+                    {% endif %}
                     {% if review_count is defined and review_count is not null %}<a href="{{ url('review') }}">{{ icon('inbox') }} {{ t('reviews') }}{% if review_count %} <span class="badge badge-draft">{{ review_count }}</span>{% endif %}</a>{% endif %}
                     {% if user.canSignOut() %}
                         <div class="menu-sep"></div>
@@ -125,13 +136,26 @@
     {% block sidebar %}
     <aside class="sidebar" id="sidebar">
         {% if site %}
+            {% if versions|length %}
+                <details class="menu version-picker">
+                    <summary title="{{ t('doc_version') }}">{{ icon('layers') }} <span>{% for v in versions %}{% if v.active %}{{ v.label }}{% endif %}{% endfor %}</span> {{ icon('chevron-down') }}</summary>
+                    <div class="menu-items left">
+                        <div class="menu-label">{{ t('doc_version') }}</div>
+                        {% for v in versions %}<a href="{{ v.url }}" class="{{ v.active ? 'active' : '' }}">{{ v.label }}{% if v.live %} <span class="muted">· {{ t('version_live') }}</span>{% endif %}</a>{% endfor %}
+                    </div>
+                </details>
+            {% endif %}
             {% import '_tree.twig' as nav %}
             <ul class="tree">
                 <li class="{{ active_path is defined and active_path == '' ? 'active' : '' }}">
                     <a class="tree-root" href="{{ url('/') }}">{{ icon('home') }} {{ root_title }}</a>
                 </li>
             </ul>
-            {{ nav.render(tree) }}
+            {{ nav.render(tree, '', tree_sortable) }}
+            {% if tree_sortable or tree|filter(n => n.sortable)|length %}
+                <button type="button" class="btn small ghost tree-sort-toggle" data-tree-sort data-url="{{ url('order') }}" data-csrf="{{ csrf }}"
+                        data-msg-failed="{{ t('order_failed') }}" title="{{ t('order_hint') }}">{{ icon('move') }} <span data-off>{{ t('order_start') }}</span><span data-on hidden>{{ t('order_done') }}</span></button>
+            {% endif %}
         {% endif %}
     </aside>
     {% endblock %}
@@ -141,6 +165,10 @@
             {% for f in flash %}
                 <div class="flash flash-{{ f.type }}" role="status">{{ icon(f.type == 'success' ? 'check' : (f.type == 'error' ? 'alert' : 'info')) }}<div>{{ f.message }}</div></div>
             {% endfor %}
+            {% if site_version %}
+                {% set live_link = null %}{% for v in versions %}{% if v.live %}{% set live_link = v.url %}{% endif %}{% endfor %}
+                <div class="flash flash-info version-banner" role="note">{{ icon('layers') }}<div>{{ t('version_banner', {'version': site_version.label}) }}{% if live_link %} <a href="{{ live_link }}">{{ t('version_go_live') }}</a>{% endif %}</div></div>
+            {% endif %}
             {% block before_content %}
             {% if breadcrumbs is defined and breadcrumbs|length > 1 %}
                 <nav class="crumbs" aria-label="breadcrumb">
@@ -179,6 +207,7 @@
     </div>
 </template>
 {% if html is defined and html and 'class="mermaid"' in html %}<script src="{{ asset('vendor/mermaid/mermaid.min.js') }}"></script>{% endif %}
+{% if html is defined and html and 'class="math-' in html %}<script src="{{ asset('vendor/katex/katex.min.js') }}"></script>{% endif %}
 <script src="{{ asset('js/app.js') }}"></script>
 {% block scripts %}{% endblock %}
 {% block body_end %}{% endblock %}

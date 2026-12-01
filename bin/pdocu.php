@@ -17,6 +17,9 @@ declare(strict_types=1);
  *   php bin/pdocu.php backup:create [--keep=N] | backup:list | backup:restore <file>
  *   php bin/pdocu.php git:sync [--site=<id>]   (Git mirror of sites, for cron)
  *   php bin/pdocu.php trash:purge [--days=90]  (empties old items from the recycle bins)
+ *   php bin/pdocu.php version:create --site=<id> --slug=2.1 [--label=…] | version:list [--site=<id>] | version:delete --site=<id> --slug=…
+ *   php bin/pdocu.php history:prune [--site=<id>] [--keep=N] [--days=N] [--dry-run]
+ *   php bin/pdocu.php export:static --site=<id> --out=<dir> [--role=public] [--drafts]
  *   php bin/pdocu.php cache:clear            (after an update)
  *   php bin/pdocu.php check                  (PHP, extensions, write access)
  *   php bin/pdocu.php update:check | update [--dry-run] [--ref=…] [--force] [--skip-composer] | update:rollback
@@ -419,6 +422,95 @@ switch ($cmd) {
         }
         break;
 
+    case 'version:create':
+    case 'version:list':
+    case 'version:delete':
+        $registry = new Pdocu\Site\SiteRegistry((string)($config['sites_file'] ?? $root . '/config/sites.xml'));
+        $services = new Pdocu\Site\SiteServices($data, $config, Pdocu\App::secrets($root, $config));
+        $siteId = strtolower((string)($opts['site'] ?? ''));
+        $sites = $siteId !== '' ? array_filter([$registry->get($siteId)]) : ($cmd === 'version:list' ? $registry->all() : array_filter([$registry->default()]));
+        if ($sites === []) {
+            fail('--site=<id> of an existing site is required');
+        }
+        $site = reset($sites);
+        $slug = strtolower((string)($opts['slug'] ?? ''));
+        if ($cmd === 'version:create') {
+            try {
+                $v = $services->versions($site)->create($slug, (string)($opts['label'] ?? ''), 'cli', $services->repo($site));
+            } catch (Pdocu\Content\InvalidPathException $e) {
+                fail($e->getMessage() === 'exists' ? "version '$slug' exists already" : '--slug: letters, digits, ".", "-", "_" (e.g. 2.1)');
+            }
+            echo "{$site->id}: version {$v['slug']} frozen ({$v['pages']} pages) → /v/{$v['slug']}/\n";
+        } elseif ($cmd === 'version:delete') {
+            if ($services->versions($site)->get($slug) === null) {
+                fail("no version '$slug' on site {$site->id}");
+            }
+            $services->versions($site)->delete($slug);
+            echo "{$site->id}: version $slug deleted\n";
+        } else {
+            foreach ($sites as $s) {
+                $store = $services->versions($s);
+                printf("%s  (live: %s)\n", $s->id, $store->currentLabel() ?: 'latest');
+                foreach ($store->all() as $v) {
+                    printf("  %-14s %-24s %5d pages  %s\n", $v['slug'], $v['label'], $v['pages'], substr($v['at'], 0, 10));
+                }
+            }
+        }
+        break;
+
+    case 'history:prune':
+        $registry = new Pdocu\Site\SiteRegistry((string)($config['sites_file'] ?? $root . '/config/sites.xml'));
+        $services = new Pdocu\Site\SiteServices($data, $config);
+        $only = strtolower((string)($opts['site'] ?? ''));
+        $dry = isset($opts['dry-run']);
+        foreach ($registry->all() as $site) {
+            if ($only !== '' && $site->id !== $only) {
+                continue;
+            }
+            $storage = $services->storage($site);
+            // --keep / --days override the site's rules (Admin → Storage) for this run
+            if (isset($opts['keep']) || isset($opts['days'])) {
+                $rules = $storage->rules();
+                $r = $services->history($site)->prune((int)($opts['keep'] ?? $rules['keep']), (int)($opts['days'] ?? $rules['days']), $dry);
+            } else {
+                $r = $storage->prune($services->history($site), $dry);
+            }
+            printf("%-20s %s%d revision(s) of %d page(s), %.1f MB\n", $site->id, $dry ? 'would remove ' : 'removed ', $r['revisions'], $r['pages'], $r['bytes'] / 1048576);
+        }
+        break;
+
+    case 'export:static':
+        $registry = new Pdocu\Site\SiteRegistry((string)($config['sites_file'] ?? $root . '/config/sites.xml'));
+        $services = new Pdocu\Site\SiteServices($data, $config);
+        $siteId = strtolower((string)($opts['site'] ?? ''));
+        $site = $siteId !== '' ? $registry->get($siteId) : $registry->default();
+        $out = is_string($opts['out'] ?? null) ? Pdocu\Util\Paths::norm($opts['out']) : '';
+        if ($site === null || $out === '') {
+            fail('--site=<id> and --out=<directory> are required');
+        }
+        if (is_dir($out) && (scandir($out) ?: []) !== ['.', '..'] && !isset($opts['force'])) {
+            fail("$out is not empty (add --force to write into it anyway)");
+        }
+        $role = (string)($opts['role'] ?? Role::PUBLIC);
+        if (!in_array($role, Role::ALL, true)) {
+            fail('--role: ' . implode(', ', Role::ALL));
+        }
+        $as = Pdocu\Auth\User::anonymous();
+        $as->role = $role;
+        $t = new Pdocu\I18n\Translator($root . '/lang', $config['languages'] ?? ['en'], $config['default_lang'] ?? 'en');
+        $t->setLang($site->lang !== '' ? $site->lang : (string)($config['default_lang'] ?? 'en'));
+        $repo = $services->repo($site);
+        $acl = $services->acl($site);
+        $renderer = new Pdocu\Render\MarkdownRenderer(
+            static fn(string $k): string => $t->t($k),
+            static fn(string $n): ?string => $services->snippets($site)->get($n),
+            static fn(string $p): ?string => $repo->load($p)?->markdown,
+            static fn(string $p): bool => $acl->canRead($as, $p));
+        $exporter = Pdocu\Controller\SiteToolsController::exporter($services, $site, $renderer, $t, $root . '/public/assets', $as, !isset($opts['drafts']));
+        $n = $exporter->toDirectory($out, (string)($opts['url'] ?? ''));
+        echo "{$site->id}: $n pages written to $out (readable for: $role)\n";
+        break;
+
     case 'trash:purge':
         $registry = new Pdocu\Site\SiteRegistry((string)($config['sites_file'] ?? $root . '/config/sites.xml'));
         $services = new Pdocu\Site\SiteServices($data, $config);
@@ -596,6 +688,12 @@ pdocu command line tool
   backup:create [--keep=N] | backup:list | backup:restore <file>
                        (data and configuration as ZIP in data/backups; --keep for scheduled runs)
   git:sync [--site=<id>]  (push / sync the sites that have Git sync enabled — for cron)
+  version:create --site=<id> --slug=2.1 [--label="Version 2.1"] | version:list [--site=<id>] | version:delete --site=<id> --slug=2.1
+                       (freeze the current content as a read-only documentation version)
+  history:prune [--site=<id>] [--keep=N] [--days=N] [--dry-run]
+                       (remove old page revisions by the rules in Admin → Storage, or by --keep / --days)
+  export:static --site=<id> --out=<dir> [--role=public] [--drafts] [--force]
+                       (the whole site as static HTML: navigation, search, images — for a plain web server)
   trash:purge [--days=90] (remove old items from the recycle bins)
 
 TXT;

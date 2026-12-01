@@ -27,6 +27,8 @@ final class SiteMiddleware implements MiddlewareInterface
     public function __construct(
         private readonly SiteContext $ctx,
         private readonly ResponseFactoryInterface $responses,
+        /** @var (\Closure(Site,string):?Site)|null frozen version of a site by slug */
+        private readonly ?\Closure $versionSite = null,
     ) {
     }
 
@@ -71,6 +73,28 @@ final class SiteMiddleware implements MiddlewareInterface
         } elseif (!in_array($rel, self::GLOBAL_ROUTES, true) && !preg_match('#^/admin/(sites|settings|security|pdf|superadmins|users|update|backups|audit/all)(/|$)#', $rel)
             && !str_starts_with($rel, '/theme/') && !str_starts_with($rel, '/diagram/')) {
             return $this->responses->createResponse(302)->withHeader('Location', $base . '/start');
+        }
+
+        // a frozen documentation version: <site>/v/<slug>/… (read-only)
+        if ($this->ctx->isResolved()) {
+            $path = $request->getUri()->getPath();
+            $inner = $base !== '' && str_starts_with($path, $base) ? substr($path, strlen($base)) : $path;
+            if ($this->versionSite !== null && preg_match('#^/v/([a-z0-9][a-z0-9._-]{0,39})(/.*)?$#', $inner, $v)) {
+                $version = ($this->versionSite)($this->ctx->site(), $v[1]);
+                if ($version === null) {
+                    throw new HttpNotFoundException($request, 'Unknown version: ' . $v[1]);
+                }
+                if (!isset($v[2])) {
+                    return $this->responses->createResponse(301)->withHeader('Location', $this->ctx->linkBase() . '/v/' . $v[1] . '/');
+                }
+                if (!in_array($request->getMethod(), ['GET', 'HEAD'], true)) {
+                    throw new \Slim\Exception\HttpForbiddenException($request, 'Versions are read-only');
+                }
+                $this->ctx->enterVersion($version);
+                $inner = $v[2];
+                $request = $request->withUri($request->getUri()->withPath($base . $inner));
+            }
+            $this->ctx->setInnerPath($inner);
         }
 
         return $handler->handle($request->withAttribute('site', $this->ctx->isResolved() ? $this->ctx->site() : null));

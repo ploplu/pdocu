@@ -14,6 +14,8 @@ final class LinkRewriter
     private const INLINE = '/(\]\(\s*)(<[^>\n]*>|[^)\s]+)/';
     private const REFDEF = '/^( {0,3}\[[^\]\n]+\]:[ \t]*)(<[^>\n]*>|\S+)/m';
     private const HTML = '/(\b(?:href|src)\s*=\s*)("[^"\n]*"|\'[^\'\n]*\')/i';
+    /** {{include path}} lines (MarkdownRenderer) */
+    private const INCLUDE = '/(^ {0,3}\{\{\s*include[:\s]\s*)([^\s}]+)(?=\s*\}\})/m';
 
     /**
      * Calls $fn for every link destination outside code; $fn returns the replacement
@@ -70,6 +72,7 @@ final class LinkRewriter
         $text = preg_replace_callback(self::INLINE, $replace, $text) ?? $text;
         $text = preg_replace_callback(self::REFDEF, $replace, $text) ?? $text;
         $text = preg_replace_callback(self::HTML, $replace, $text) ?? $text;
+        $text = preg_replace_callback(self::INCLUDE, $replace, $text) ?? $text;
         return preg_replace_callback("/\x00C(\d+)\x00/", static fn($m) => $codes[(int)$m[1]], $text) ?? $text;
     }
 

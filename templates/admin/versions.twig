@@ -1,0 +1,64 @@
+{% extends 'layout.twig' %}
+{% block title %}{{ t('doc_versions') }}{% endblock %}
+{% block content %}
+    <h1>{{ t('admin') }}</h1>
+    {% include 'admin/_nav.twig' with {'active': 'versions'} %}
+    <p class="hint">{{ t('versions_help') }}</p>
+
+    <form method="post" action="{{ url('admin/versions') }}" class="card" data-busy="{{ t('working') }}">
+        <input type="hidden" name="_csrf" value="{{ csrf }}"><input type="hidden" name="action" value="create">
+        <div class="card-head"><h3>{{ icon('plus') }} {{ t('version_freeze') }}</h3></div>
+        <div class="card-body form-grid">
+            <label>{{ t('version_slug') }}
+                <input type="text" name="slug" required maxlength="40" pattern="[a-z0-9][a-z0-9._\-]*" placeholder="2.1" spellcheck="false">
+                <span class="hint">{{ t('version_slug_hint') }}</span></label>
+            <label>{{ t('version_label') }}
+                <input type="text" name="label" maxlength="60" placeholder="Version 2.1">
+                <span class="hint">{{ t('version_label_hint') }}</span></label>
+            <label>{{ t('version_next_label') }}
+                <input type="text" name="next_label" maxlength="60" placeholder="{{ current_label ?: '2.2' }}">
+                <span class="hint">{{ t('version_next_label_hint') }}</span></label>
+            <p class="hint wide">{{ t('version_freeze_hint', {'count': live_pages}) }}</p>
+        </div>
+        <div style="padding:0 18px 18px"><button class="btn primary" type="submit">{{ icon('layers') }} {{ t('version_freeze') }}</button></div>
+    </form>
+
+    <div class="card">
+        <div class="card-head"><h3>{{ icon('layers') }} {{ t('doc_versions') }} <span class="count">{{ items|length + 1 }}</span></h3></div>
+        <div class="table-wrap"><table class="table">
+            <thead><tr><th>{{ t('version_label') }}</th><th>{{ t('address') }}</th><th class="num">{{ t('pages') }}</th><th class="num">{{ t('size') }}</th><th>{{ t('date') }}</th><th></th></tr></thead>
+            <tr>
+                <td>
+                    <form method="post" action="{{ url('admin/versions') }}" class="row-form">
+                        <input type="hidden" name="_csrf" value="{{ csrf }}"><input type="hidden" name="action" value="current">
+                        <input type="text" name="label" value="{{ current_label }}" maxlength="60" placeholder="{{ t('version_latest') }}" aria-label="{{ t('version_label') }}">
+                        <button class="btn small" type="submit" title="{{ t('save') }}">{{ icon('save') }}</button>
+                    </form>
+                    <small class="muted">{{ t('version_live') }}</small>
+                </td>
+                <td><a href="{{ url('/') }}"><code>/</code></a></td><td class="num">{{ live_pages }}</td><td></td><td></td><td></td>
+            </tr>
+            {% for v in items %}
+                <tr>
+                    <td>
+                        <form method="post" action="{{ url('admin/versions') }}" class="row-form">
+                            <input type="hidden" name="_csrf" value="{{ csrf }}"><input type="hidden" name="action" value="label"><input type="hidden" name="slug" value="{{ v.slug }}">
+                            <input type="text" name="label" value="{{ v.label }}" maxlength="60" aria-label="{{ t('version_label') }}">
+                            <button class="btn small" type="submit" title="{{ t('save') }}">{{ icon('save') }}</button>
+                        </form>
+                    </td>
+                    <td><a href="{{ url('v/' ~ v.slug ~ '/') }}"><code>/v/{{ v.slug }}/</code></a></td>
+                    <td class="num">{{ v.pages }}</td><td class="num nowrap">{{ v.size|filesize }}</td>
+                    <td class="nowrap">{{ v.at|iso_date }}{% if v.by %}<br><small class="muted">{{ v.by }}</small>{% endif %}</td>
+                    <td class="nowrap">
+                        <form method="post" action="{{ url('admin/versions') }}" class="inline" data-confirm="{{ t('version_delete_confirm', {'version': v.label}) }}">
+                            <input type="hidden" name="_csrf" value="{{ csrf }}"><input type="hidden" name="slug" value="{{ v.slug }}">
+                            <button class="btn small ghost" type="submit" name="action" value="delete" title="{{ t('delete') }}">{{ icon('trash') }}</button>
+                        </form>
+                    </td>
+                </tr>
+            {% endfor %}
+        </table></div>
+    </div>
+    <p class="hint"><code>php bin/pdocu.php version:create --site={{ admin_site.id }} --slug=2.1 --label="Version 2.1"</code></p>
+{% endblock %}

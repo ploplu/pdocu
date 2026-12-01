@@ -62,6 +62,122 @@
         }
     });
 
+    // --- draw.io diagrams ------------------------------------------------------------------
+    // Saved as PNG with the diagram embedded (draw.io "xmlpng"): shown like any image, and
+    // opened again for editing from the toolbar button (diagrams of this page are listed).
+    var DRAWIO_RE = /\(([^()\s]*drawio-[0-9a-f]{8}\.png)\)/g;
+    function blobToDataUrl(blob) {
+        return new Promise(function (resolve, reject) {
+            var r = new FileReader();
+            r.onload = function () { resolve(r.result); };
+            r.onerror = reject;
+            r.readAsDataURL(blob);
+        });
+    }
+    function openDrawio(existing) {
+        var base = ds.drawio.replace(/\/+$/, '');
+        var origin;
+        try { origin = new URL(base).origin; } catch (e) { return; }
+        var overlay = document.createElement('div');
+        overlay.className = 'drawio-overlay';
+        var frame = document.createElement('iframe');
+        frame.className = 'drawio-frame';
+        frame.title = ds.msgDiagram;
+        frame.src = base + '/?embed=1&proto=json&spin=1&saveAndExit=1&noSaveBtn=1&libraries=1&lang=' + encodeURIComponent(ds.lang || 'en')
+            + (dark ? '&ui=dark' : '');
+        overlay.appendChild(frame);
+        document.body.appendChild(overlay);
+        var exitAfterSave = false;
+        function post(msg) { frame.contentWindow.postMessage(JSON.stringify(msg), origin); }
+        function close() {
+            window.removeEventListener('message', onMessage);
+            overlay.remove();
+            editor.focus();
+        }
+        function onMessage(e) {
+            if (e.origin !== origin || e.source !== frame.contentWindow || typeof e.data !== 'string') { return; }
+            var msg;
+            try { msg = JSON.parse(e.data); } catch (err) { return; }
+            if (msg.event === 'init') {
+                if (!existing) { post({ action: 'load', xml: '', autosave: 0 }); return; }
+                fetch(existing, { credentials: 'same-origin' })
+                    .then(function (r) { if (!r.ok) { throw new Error(r.statusText); } return r.blob(); })
+                    .then(blobToDataUrl)
+                    .then(function (d) { post({ action: 'load', xmlpng: d, autosave: 0 }); })
+                    .catch(function () { post({ action: 'load', xml: '', autosave: 0 }); });
+            } else if (msg.event === 'save') {
+                exitAfterSave = !!msg.exit;
+                post({ action: 'export', format: 'xmlpng', spinKey: 'saving' });
+            } else if (msg.event === 'export') {
+                var blob = dataUriToBlob(msg.data);
+                if (!blob) { return; }
+                upload(blob, 'diagram.drawio.png').then(function (j) {
+                    var md = editor.getMarkdown();
+                    if (existing && md.indexOf(existing) >= 0) {
+                        editor.setMarkdown(md.split(existing).join(j.url), false);
+                    } else {
+                        editor.insertText('![' + ds.msgDiagram + '](' + j.url + ')');
+                    }
+                    existing = j.url;
+                    dirty = true;
+                    if (exitAfterSave) { close(); } else { post({ action: 'status', modified: false }); }
+                }).catch(function (err) { alert(ds.msgUploadFailed + ': ' + err.message); });
+            } else if (msg.event === 'exit') {
+                close();
+            }
+        }
+        window.addEventListener('message', onMessage);
+    }
+    function diagramMenu(button) {
+        var found = [];
+        var md = editor.getMarkdown(), m;
+        DRAWIO_RE.lastIndex = 0;
+        while ((m = DRAWIO_RE.exec(md)) !== null) {
+            if (found.indexOf(m[1]) < 0) { found.push(m[1]); }
+        }
+        if (!found.length) { openDrawio(null); return; }
+        var old = document.querySelector('.drawio-menu');
+        if (old) { old.remove(); return; }
+        var menu = document.createElement('div');
+        menu.className = 'drawio-menu';
+        var add = function (label, url, img) {
+            var b = document.createElement('button');
+            b.type = 'button';
+            if (img) {
+                var i = document.createElement('img');
+                i.src = url;
+                i.alt = '';
+                b.appendChild(i);
+            }
+            b.appendChild(document.createTextNode(label));
+            b.addEventListener('click', function () { menu.remove(); openDrawio(url); });
+            menu.appendChild(b);
+        };
+        add('+ ' + ds.msgDiagramNew, null, false);
+        found.forEach(function (u, i) { add(ds.msgDiagramEdit + ' ' + (i + 1), u, true); });
+        var r = button.getBoundingClientRect();
+        menu.style.top = (r.bottom + window.scrollY + 4) + 'px';
+        menu.style.left = Math.max(8, r.left + window.scrollX - 120) + 'px';
+        document.body.appendChild(menu);
+        setTimeout(function () {
+            document.addEventListener('click', function off(e) {
+                if (!menu.contains(e.target)) { menu.remove(); document.removeEventListener('click', off); }
+            });
+        }, 0);
+    }
+    if (ds.drawio && !readonly) {
+        var dbtn = document.createElement('button');
+        dbtn.type = 'button';
+        dbtn.className = 'toastui-editor-toolbar-icons pdocu-drawio-btn';
+        dbtn.setAttribute('aria-label', ds.msgDiagram);
+        dbtn.title = ds.msgDiagram;
+        dbtn.textContent = '◇';
+        dbtn.addEventListener('click', function (e) { e.preventDefault(); diagramMenu(dbtn); });
+        try {
+            editor.insertToolbarItem({ groupIndex: 3, itemIndex: 3 }, { name: 'drawio', tooltip: ds.msgDiagram, el: dbtn });
+        } catch (err) { /* older editor: no toolbar API */ }
+    }
+
     editor.on('changeMode', function (m) {
         try { localStorage.setItem(MODE_KEY, m); } catch (e) { /* ignore */ }
     });

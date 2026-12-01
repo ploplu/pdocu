@@ -155,7 +155,7 @@ final class PageRepository
                 $meta = $this->folderMeta($p);
                 $out[] = ['type' => 'folder', 'path' => $p, 'name' => $entry,
                     'title' => $meta->title !== '' ? $meta->title : $entry,
-                    'order' => $meta->order, 'status' => 'published'];
+                    'order' => $meta->order, 'status' => 'published', 'tof' => '', 'lang' => ''];
             } elseif (str_ends_with($entry, '.md')) {
                 $name = substr($entry, 0, -3);
                 if ($name === self::INDEX || !PathGuard::isValid($name)) {
@@ -165,11 +165,12 @@ final class PageRepository
                 $d = $this->descriptor($p);
                 $out[] = ['type' => 'page', 'path' => $p, 'name' => $name,
                     'title' => $d->title !== '' ? $d->title : $name,
-                    'order' => $d->order, 'status' => $d->status];
+                    'order' => $d->order, 'status' => $d->status, 'tof' => $d->translationOf, 'lang' => $d->lang];
             }
         }
-        usort($out, static fn($a, $b) => [$a['type'] === 'folder' ? 0 : 1, $a['order'], mb_strtolower($a['title'])]
-            <=> [$b['type'] === 'folder' ? 0 : 1, $b['order'], mb_strtolower($b['title'])]);
+        // sort position first (drag and drop in the navigation), then folders before pages, then by title
+        usort($out, static fn($a, $b) => [$a['order'], $a['type'] === 'folder' ? 0 : 1, mb_strtolower($a['title'])]
+            <=> [$b['order'], $b['type'] === 'folder' ? 0 : 1, mb_strtolower($b['title'])]);
         return $out;
     }
 
@@ -188,6 +189,68 @@ final class PageRepository
             }
         }
         return $paths;
+    }
+
+    /**
+     * A translation shown next to its original in the same folder: the navigation lists the
+     * original only (readers switch languages on the page).
+     */
+    public static function isSideTranslation(array $child, string $folder): bool
+    {
+        return ($child['tof'] ?? '') !== '' && PathGuard::parent($child['tof']) === $folder;
+    }
+
+    /**
+     * Approvals a change below $path needs before it is published (folder setting, inherited
+     * from the nearest folder that sets it). 0 = the site's normal rules.
+     */
+    public function approvalsRequired(string $path): int
+    {
+        $folder = $this->folderExists($path) ? $path : PathGuard::parent($path);
+        while (true) {
+            $n = $this->folderMeta($folder)->approvals;
+            if ($n > 0) {
+                return $n;
+            }
+            if ($folder === '') {
+                return 0;
+            }
+            $folder = PathGuard::parent($folder);
+        }
+    }
+
+    /** Sets the sort position of a folder's children to the given order (names). */
+    public function reorder(string $folder, array $names): int
+    {
+        $known = [];
+        foreach ($this->children($folder) as $c) {
+            $known[$c['name']] = $c;
+        }
+        $n = 0;
+        foreach (array_values($names) as $i => $name) {
+            $c = $known[$name] ?? null;
+            if ($c === null) {
+                continue;
+            }
+            $order = ($i + 1) * 10;
+            if ($c['type'] === 'folder') {
+                $meta = $this->folderMeta($c['path']);
+                if ($meta->order !== $order) {
+                    $meta->order = $order;
+                    $this->saveFolderMeta($c['path'], $meta);
+                    $n++;
+                }
+            } else {
+                $d = $this->descriptor($c['path']);
+                if ($d->order !== $order) {
+                    $d->order = $order;
+                    // the sort position is not part of the page version: no new revision
+                    AtomicFile::write($this->fsPath($c['path'], '.xml'), $d->toXml());
+                    $n++;
+                }
+            }
+        }
+        return $n;
     }
 
     public function mediaDir(string $folder): string

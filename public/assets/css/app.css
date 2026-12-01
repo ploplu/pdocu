@@ -635,3 +635,61 @@ kbd { display: inline-block; min-width: 1.6em; padding: 1px 6px; border: 1px sol
     /* long paths and URLs in hints and code break instead of widening the page */
     .content-inner { overflow-wrap: anywhere; }
 }
+
+/* --- documentation versions ------------------------------------------------ */
+.version-picker { margin: 0 0 10px; }
+.version-picker > summary { display: flex; align-items: center; gap: 7px; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-subtle); font-size: .86rem; font-weight: 600; color: var(--fg-soft); }
+.version-picker > summary span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.version-picker > summary:hover { background: var(--bg-muted); }
+.version-picker .menu-items { left: 0; right: 0; max-height: 60vh; overflow: auto; }
+.version-banner a { font-weight: 600; }
+
+/* --- languages ---------------------------------------------------------------- */
+.lang-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 8px; font-size: .86rem; color: var(--muted); }
+.lang-bar .icon { width: 15px; height: 15px; }
+.lang-item { padding: 1px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--fg-soft); }
+.lang-item:hover { background: var(--bg-muted); text-decoration: none; }
+.lang-item.current { background: var(--accent-soft); border-color: transparent; color: var(--accent); font-weight: 600; }
+.translation-outdated { color: var(--warn); }
+
+/* --- favorites ------------------------------------------------------------------ */
+.fav-form { display: inline-flex; }
+.fav-btn .icon { transition: fill .15s, color .15s; }
+.fav-btn.on { color: #d4a106; }
+.fav-btn.on .icon { fill: currentColor; }
+.menu-scroll { max-height: 240px; overflow: auto; }
+.menu-scroll small { font-size: .75rem; }
+
+/* --- navigation order (drag and drop) ------------------------------------------ */
+.tree-sort-toggle { margin: 12px 10px 4px; color: var(--muted); }
+.tree-sort-toggle.active { color: var(--accent); background: var(--accent-soft); }
+.sidebar.sorting ul[data-sort-folder] > li[data-name] { cursor: grab; }
+.sidebar.sorting ul[data-sort-folder] > li[data-name] > a,
+.sidebar.sorting ul[data-sort-folder] > li[data-name] > details > summary { outline: 1px dashed var(--border-strong); outline-offset: -2px; margin: 2px 0; }
+.sidebar.sorting li.dragging { opacity: .45; }
+
+/* --- draw.io ---------------------------------------------------------------------- */
+.drawio-overlay { position: fixed; inset: 0; z-index: 200; background: rgba(0, 0, 0, .5); display: flex; padding: 2vh 2vw; }
+.drawio-frame { flex: 1; border: 0; border-radius: var(--radius); background: #fff; box-shadow: var(--shadow-lg); }
+.drawio-menu { position: absolute; z-index: 60; min-width: 220px; max-width: 320px; padding: 6px; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-lg); }
+.drawio-menu button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 8px; border: 0; background: none; color: var(--fg); text-align: left; border-radius: var(--radius-sm); cursor: pointer; font: inherit; font-size: .88rem; }
+.drawio-menu button:hover { background: var(--bg-muted); }
+.drawio-menu img { width: 56px; height: 40px; object-fit: contain; background: #fff; border: 1px solid var(--border); border-radius: 4px; }
+.pdocu-drawio-btn { font-size: 18px !important; line-height: 1; color: #8a94a3 !important; background-image: none !important; font-weight: 700; }
+.pdocu-drawio-btn:hover { color: var(--accent) !important; }
+
+/* --- math --------------------------------------------------------------------------- */
+.markdown-body .math-display { display: block; overflow-x: auto; overflow-y: hidden; margin: 1em 0; text-align: center; }
+.markdown-body .math-inline { white-space: nowrap; }
+
+/* --- storage / reviews ---------------------------------------------------------- */
+.storage-bar { display: flex; height: 14px; border-radius: 7px; overflow: hidden; background: var(--bg-muted); margin: 4px 0 16px; }
+.storage-bar .seg { display: block; min-width: 2px; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; vertical-align: middle; margin-right: 4px; }
+.seg-pages { background: #2563eb; } .seg-media { background: #0891b2; } .seg-history { background: #7c3aed; }
+.seg-versions { background: #db2777; } .seg-trash { background: #9ca3af; } .seg-review { background: #f59e0b; }
+.seg-index { background: #16a34a; } .seg-git { background: #ea580c; } .seg-other { background: #64748b; }
+.approval-list { list-style: none; padding: 0; margin: 0 0 12px; font-size: .9rem; color: var(--fg-soft); }
+.approval-list li { display: flex; align-items: center; gap: 6px; padding: 2px 0; }
+.approval-list .icon { color: var(--ok); }
+@media print { .lang-bar, .fav-form, .version-picker, .tree-sort-toggle { display: none !important; } }

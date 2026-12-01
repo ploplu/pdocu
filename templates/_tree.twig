@@ -1,13 +1,14 @@
-{% macro render(nodes) %}
+{# Navigation tree. folder = path of the listed folder; sortable = the user may reorder it (drag and drop) #}
+{% macro render(nodes, folder = '', sortable = false) %}
     {% import _self as self %}
     {% if nodes|length > 0 %}
-        <ul class="tree">
+        <ul class="tree"{% if sortable %} data-sort-folder="{{ folder }}"{% endif %}>
             {% for n in nodes %}
-                <li class="tree-{{ n.type }}{{ n.active ? ' active' : '' }}{{ n.status != 'published' ? ' status-' ~ n.status : '' }}">
+                <li class="tree-{{ n.type }}{{ n.active ? ' active' : '' }}{{ n.status != 'published' ? ' status-' ~ n.status : '' }}" data-name="{{ n.name }}">
                     {% if n.type == 'folder' %}
                         <details{{ n.open ? ' open' : '' }}>
                             <summary>{{ icon('chevron-right', 'chev') }}<a href="{{ page_url(n.path) }}">{{ icon('folder') }} {{ n.title }}</a></summary>
-                            {{ self.render(n.children) }}
+                            {{ self.render(n.children, n.path, n.sortable) }}
                         </details>
                     {% else %}
                         <a href="{{ page_url(n.path) }}">{{ icon('file') }} {{ n.title }}</a>

@@ -14,6 +14,8 @@ final class FolderMeta
     public int $order = 100;
     public ?string $aclRead = null;
     public ?string $aclEdit = null;
+    /** approvals a change in this folder (and below) needs; 0 = inherit / site rules */
+    public int $approvals = 0;
 
     public static function fromXml(string $xml): self
     {
@@ -30,6 +32,9 @@ final class FolderMeta
         if (isset($x->order)) {
             $m->order = (int)$x->order;
         }
+        if (isset($x->approvals)) {
+            $m->approvals = max(0, min(3, (int)$x->approvals));
+        }
         if (isset($x->acl)) {
             $m->aclRead = trim((string)$x->acl->read) ?: null;
             $m->aclEdit = trim((string)$x->acl->edit) ?: null;
@@ -44,6 +49,9 @@ final class FolderMeta
         $root = $doc->appendChild($doc->createElement('folder'));
         $root->appendChild($doc->createElement('title'))->appendChild($doc->createTextNode($this->title));
         $root->appendChild($doc->createElement('order', (string)$this->order));
+        if ($this->approvals > 0) {
+            $root->appendChild($doc->createElement('approvals', (string)$this->approvals));
+        }
         if ($this->aclRead !== null || $this->aclEdit !== null) {
             $acl = $root->appendChild($doc->createElement('acl'));
             if ($this->aclRead !== null) {

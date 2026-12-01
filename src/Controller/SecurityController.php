@@ -64,6 +64,7 @@ final class SecurityController extends BaseController
         }
         return $this->view->render($req, $res, 'admin/security.twig', $extra + [
             'v' => $v,
+            'health_token_example' => bin2hex(random_bytes(16)),
             'bind_password_set' => (string)($this->config['ldap']['bind_password'] ?? '') !== '',
             'oidc_secret_set' => (string)($this->config['oidc']['client_secret'] ?? '') !== '',
             'saml_available' => class_exists(\OneLogin\Saml2\Auth::class),

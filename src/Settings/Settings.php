@@ -22,7 +22,11 @@ final class Settings
         'custom_css' => 50000,
         // PlantUML server for ```plantuml diagrams ('' = show the source)
         'plantuml_server' => 300,
+        // draw.io editor for diagrams in pages ('' = embed.diagrams.net, 'off' = no draw.io)
+        'drawio_server' => 300,
     ];
+
+    public const DRAWIO_DEFAULT = 'https://embed.diagrams.net';
 
     private array $values = [];
 
@@ -52,6 +56,13 @@ final class Settings
         };
     }
 
+    /** URL of the draw.io editor, '' when switched off. */
+    public function drawioUrl(): string
+    {
+        $v = $this->values['drawio_server'] ?? '';
+        return $v === 'off' ? '' : rtrim($v !== '' ? $v : self::DRAWIO_DEFAULT, '/');
+    }
+
     public function appName(): string
     {
         return $this->get('app_name');
@@ -74,6 +85,9 @@ final class Settings
                 $v = '';
             }
             if ($k === 'plantuml_server' && !preg_match('#^https?://[^\s"\'<>]+$#i', $v)) {
+                $v = '';
+            }
+            if ($k === 'drawio_server' && $v !== 'off' && !preg_match('#^https://[^\s"\'<>/]+(/[^\s"\'<>]*)?$#i', $v)) {
                 $v = '';
             }
             $this->values[$k] = $v;

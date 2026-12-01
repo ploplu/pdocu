@@ -194,7 +194,7 @@ final class ApiController extends BaseController
         }
         $page = new Page($path, $markdown, $d);
         try {
-            $r = $this->svc->writer($this->ctx->site())->submit($page, $user, $this->ctx->site()->review);
+            $r = $this->svc->writer($this->ctx->site())->submit($page, $user, $this->ctx->site()->review, $this->repo()->approvalsRequired($path));
         } catch (InvalidPathException $e) {
             return $this->error($res, 400, $e->getMessage());
         }

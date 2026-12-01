@@ -5,8 +5,10 @@
         <div>
             <h1>{{ page.title() }}</h1>
             {% include '_meta.twig' %}
+            {% include '_languages.twig' with {'part': 'bar'} %}
         </div>
         <div class="actions">
+            {% include '_favorite.twig' %}
             {% if can_edit %}<a class="btn primary" href="{{ url('edit/' ~ path) }}" data-shortcut="e">{{ icon('edit') }} {{ t('edit') }}</a>{% endif %}
             {% if can_history %}<a class="btn" href="{{ url('history/' ~ path) }}" data-shortcut="h">{{ icon('clock') }} {{ t('history') }}</a>{% endif %}
             {% include '_export_menu.twig' with {'is_folder': false} %}
@@ -18,6 +20,7 @@
         <div class="flash flash-info">{{ icon('lock') }}<div>{{ t('being_edited_by', {'user': lock.user}) }}</div></div>
     {% endif %}
     {% include '_pending.twig' %}
+    {% include '_languages.twig' with {'part': 'notices'} %}
     {% if review_overdue %}
         <div class="flash flash-warning">{{ icon('alert') }}<div>{{ t('review_overdue', {'date': d.reviewDue}) }}</div></div>
     {% endif %}
