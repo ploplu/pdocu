@@ -639,12 +639,14 @@ final class TypemillImporter
     /**
      * Imports Typemill accounts (settings/users/*.yaml) as local pdocu users.
      * Typemill stores PHP password_hash() values, so the existing passwords keep working.
-     * @return array{created:list<string>,skipped:list<string>}
+     * The accounts get no installation-wide role: "roles" holds the Typemill role mapped to a site role,
+     * for the role mapping of the site the content goes into.
+     * @return array{created:list<string>,skipped:list<string>,roles:array<string,string>}
      */
     public static function importUsers(string $source, LocalUserStore $store, bool $dryRun = false): array
     {
         $dir = \Pdocu\Util\Paths::norm($source) . '/settings/users';
-        $out = ['created' => [], 'skipped' => []];
+        $out = ['created' => [], 'skipped' => [], 'roles' => []];
         foreach (glob($dir . '/*.yaml') ?: [] as $file) {
             $y = self::yaml($file);
             $name = LocalUserStore::normalizeName((string)($y['username'] ?? pathinfo($file, PATHINFO_FILENAME)));
@@ -653,7 +655,7 @@ final class TypemillImporter
                 continue;
             }
             $u = new LocalUser($name);
-            $u->role = self::mapRole((string)($y['userrole'] ?? ''));
+            $role = self::mapRole((string)($y['userrole'] ?? ''));
             $u->email = is_string($y['email'] ?? null) && filter_var($y['email'], FILTER_VALIDATE_EMAIL) ? $y['email'] : '';
             $first = is_string($y['firstname'] ?? null) ? $y['firstname'] : '';
             $last = is_string($y['lastname'] ?? null) ? $y['lastname'] : '';
@@ -670,7 +672,8 @@ final class TypemillImporter
             if (!$dryRun) {
                 $store->save($u);
             }
-            $out['created'][] = $name . ' (' . $u->role . ')';
+            $out['created'][] = $name . ' (' . $role . ')';
+            $out['roles'][$name] = $role;
         }
         return $out;
     }

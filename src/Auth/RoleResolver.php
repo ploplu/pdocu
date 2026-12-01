@@ -7,19 +7,34 @@ use Pdocu\Site\Site;
 
 /**
  * Maps a user to a role (optionally within a site):
- *  0. global admins (roles.xml user entry "admin") are admin on every site
- *  1. explicit user entry of the site
- *  2. explicit user entry in roles.xml
- *  3. highest role of any matching directory group (site groups + global groups)
+ *  0. superadmins (roles.xml, or a local account with role superadmin) are admin on every site
+ *     and "superadmin" outside of sites
+ *  1. the site's user entry
+ *  2. legacy: a reader / editor entry in roles.xml, or the old role of a local account
+ *  3. highest role of any matching directory group (the site's groups + legacy groups of roles.xml)
  *  4. the site default, else the global default for authenticated users
  * Anonymous visitors get the site's / global "anonymous" role (normally public).
  */
 final class RoleResolver
 {
+    /** @var array<string,bool> */
+    private array $superCache = [];
+
     public function __construct(
         private readonly RoleConfig $config,
         private readonly ?GroupProvider $groups = null,
     ) {
+    }
+
+    public function config(): RoleConfig
+    {
+        return $this->config;
+    }
+
+    /** Same directory lookups with another roles.xml (to check a change before saving it). */
+    public function withConfig(RoleConfig $config): self
+    {
+        return new self($config, $this->groups);
     }
 
     public function roleFor(User $user, ?Site $site = null): string
@@ -32,32 +47,70 @@ final class RoleResolver
         return $role;
     }
 
+    public function isSuperadmin(User $user): bool
+    {
+        if (!$user->isAuthenticated()) {
+            return false;
+        }
+        $key = ($user->localRole !== null ? 'l:' . $user->localRole . ':' : 'd:') . $user->name;
+        return $this->superCache[$key] ??= $this->checkSuperadmin($user);
+    }
+
+    private function checkSuperadmin(User $user): bool
+    {
+        // local accounts: only their own setting (roles.xml names belong to directory users)
+        if ($user->localRole !== null) {
+            return $user->localRole === Role::SUPERADMIN || $user->localRole === Role::ADMIN;
+        }
+        if (in_array($user->name, $this->config->superUsers, true) || ($this->config->users[$user->name] ?? null) === Role::ADMIN) {
+            return true;
+        }
+        $patterns = $this->config->superGroups;
+        foreach ($this->config->groups as $p => $r) {
+            if ($r === Role::ADMIN) {
+                $patterns[] = (string)$p;
+            }
+        }
+        if ($patterns !== [] && $this->groups !== null) {
+            foreach ($this->groups->groupsFor($user) as $dn) {
+                foreach ($patterns as $p) {
+                    if (self::groupMatches($dn, $p)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
     private function baseRole(User $user, ?Site $site): string
     {
         $siteRoles = $site?->roles;
         if (!$user->isAuthenticated()) {
             return $siteRoles !== null && $siteRoles->anonymous !== '' ? $siteRoles->anonymous : $this->config->anonymous;
         }
-        // Local accounts carry their own role; only a site user entry can change it
-        // (directory groups and roles.xml entries do not apply to them).
-        if ($user->localRole !== null) {
-            if ($user->localRole === Role::ADMIN) {
-                return Role::ADMIN;
-            }
-            return $siteRoles?->users[$user->name] ?? $user->localRole;
+        if ($this->isSuperadmin($user)) {
+            return $site === null ? Role::SUPERADMIN : Role::ADMIN;
         }
-        $global = $this->config->users[$user->name] ?? null;
-        if ($global === Role::ADMIN) {
-            return Role::ADMIN;
-        }
+        $default = $siteRoles !== null && $siteRoles->default !== '' ? $siteRoles->default : $this->config->default;
         if ($siteRoles !== null && isset($siteRoles->users[$user->name])) {
             return $siteRoles->users[$user->name];
         }
-        if ($global !== null) {
-            return $global;
+        // Local accounts: no roles.xml entries or directory groups (those belong to directory users).
+        if ($user->localRole !== null) {
+            return Role::isValid($user->localRole) ? $user->localRole : $default;
+        }
+        $legacy = $this->config->users[$user->name] ?? null;
+        if ($legacy !== null) {
+            return $legacy;
         }
 
-        $patterns = $this->config->groups;
+        $patterns = [];
+        foreach ($this->config->groups as $p => $r) {
+            if ($r !== Role::ADMIN) {
+                $patterns[$p] = $r;
+            }
+        }
         foreach ($siteRoles?->groups ?? [] as $p => $r) {
             $patterns[$p] = isset($patterns[$p]) ? Role::max($patterns[$p], $r) : $r;
         }
@@ -74,7 +127,7 @@ final class RoleResolver
                 return Role::max(...$matched);
             }
         }
-        return $siteRoles !== null && $siteRoles->default !== '' ? $siteRoles->default : $this->config->default;
+        return $default;
     }
 
     /** Pattern may be a full DN or just the group CN ("Docs-Editors"). */

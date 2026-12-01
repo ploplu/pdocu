@@ -15,7 +15,7 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Message\UploadedFileInterface;
 
-/** Global settings and PDF layouts (global admins only). */
+/** Global settings and PDF layouts (superadmins only). */
 final class SettingsController extends BaseController
 {
     public function __construct(
@@ -33,8 +33,8 @@ final class SettingsController extends BaseController
 
     private function guard(ServerRequestInterface $req): void
     {
-        if (!$this->user($req)->isGlobalAdmin()) {
-            $this->deny($req, $this->t->t('err_global_admin_only'));
+        if (!$this->user($req)->isSuperadmin()) {
+            $this->deny($req, $this->t->t('err_superadmin_only'));
         }
     }
 

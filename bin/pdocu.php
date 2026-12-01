@@ -5,11 +5,13 @@ declare(strict_types=1);
  * pdocu command line tool — manage local accounts (e.g. to create the first admin) and import content.
  *
  *   php bin/pdocu.php user:list
- *   php bin/pdocu.php user:add <username> [--role=admin|editor|reader] [--name="Display Name"] [--generate]
+ *   php bin/pdocu.php user:add <username> [--superadmin] [--name="Display Name"] [--generate]
  *   php bin/pdocu.php user:passwd <username> [--generate]
+ *   php bin/pdocu.php user:superadmin <username> [--off] | roles:migrate
  *   php bin/pdocu.php user:disable <username> | user:enable <username>
  *   php bin/pdocu.php user:delete <username>
  *   php bin/pdocu.php user:unlock            (clears all sign-in lockouts)
+ *   php bin/pdocu.php mfa:list | mfa:reset <account>   (two-step verification; account = local:<name> or ad:<name>)
  *   php bin/pdocu.php cache:clear            (after an update)
  *   php bin/pdocu.php check                  (PHP, extensions, write access)
  *   php bin/pdocu.php update:check | update [--dry-run] [--ref=…] [--force] [--skip-composer] | update:rollback
@@ -106,10 +108,11 @@ switch ($cmd) {
             fail('user exists');
         }
         $u = new LocalUser($name);
-        $role = (string)($opts['role'] ?? Role::READER);
-        if (!Role::isValid($role) || $role === Role::PUBLIC) {
-            fail('invalid role');
+        // roles are set per site (Admin → Roles & access); only superadmin is installation-wide
+        if (isset($opts['role']) && !in_array($opts['role'], [Role::SUPERADMIN, Role::ADMIN], true)) {
+            fail('--role is gone: roles are set per site (Admin → Roles & access). Use --superadmin for a superadmin.');
         }
+        $role = !empty($opts['superadmin']) || isset($opts['role']) ? Role::SUPERADMIN : '';
         $u->role = $role;
         $u->displayName = is_string($opts['name'] ?? null) ? $opts['name'] : '';
         $u->created = gmdate('Y-m-d\TH:i:s\Z');
@@ -158,6 +161,43 @@ switch ($cmd) {
     case 'user:unlock':
         @unlink($data . '/auth/throttle.json');
         echo "All sign-in lockouts cleared.\n";
+        break;
+
+    case 'mfa:list':
+    case 'mfa:reset':
+        $mfa = new Pdocu\Auth\MfaStore($data . '/auth/mfa.json', Pdocu\App::secrets($root, $config));
+        if ($cmd === 'mfa:list') {
+            foreach ($mfa->all() as $k => $e) {
+                printf("%-30s since %s, last used %s, %d recovery codes
+", $k, $e['created'], $e['last_used'], $e['recovery_left']);
+            }
+            break;
+        }
+        $key = (string)($pos[0] ?? '');
+        if (!str_contains($key, ':')) {
+            $key = 'local:' . strtolower($key);      // plain user name = local account
+        }
+        if (!$mfa->isEnrolled($key)) {
+            fwrite(STDERR, "No two-step verification for '$key' (see mfa:list).\n");
+            exit(1);
+        }
+        $mfa->remove($key);
+        echo "Two-step verification of '$key' reset.\n";
+        break;
+
+    case 'user:superadmin':
+        // locked out of the admin pages? make a local account superadmin again (--off: roles per site)
+        $u = requireUser($store, $pos[0] ?? null);
+        $u->role = !empty($opts['off']) ? '' : Role::SUPERADMIN;
+        $store->save($u);
+        echo "User '{$u->username}' is " . ($u->role !== '' ? 'a superadmin' : 'no longer a superadmin (roles per site)') . ".\n";
+        break;
+
+    case 'roles:migrate':
+        // older installation-wide reader / editor mappings → the role mapping of every site
+        $registry = new Pdocu\Site\SiteRegistry((string)($config['sites_file'] ?? $root . '/config/sites.xml'));
+        $r = Pdocu\Auth\RoleMigration::moveToSites((string)$config['roles_file'], $registry, $store);
+        printf("Moved %d user, %d group and %d local account mapping(s) into %d site(s).\n", $r['users'], $r['groups'], $r['local'], $r['sites']);
         break;
 
     case 'import:typemill':
@@ -229,6 +269,14 @@ switch ($cmd) {
         }
         if (!empty($opts['users'])) {
             $u = Pdocu\Import\TypemillImporter::importUsers($src, $store, $dry);
+            // their Typemill roles become the role mapping of this site (roles are set per site)
+            foreach ($u['roles'] as $n => $r) {
+                $site->roles->users[$n] ??= $r;
+            }
+            if ($u['roles'] && !$dry) {
+                $registry->put($site);
+                $registry->save();
+            }
             printf("Users: %d imported%s%s\n", count($u['created']), $u['created'] ? ' (' . implode(', ', $u['created']) . ')' : '',
                 $u['skipped'] ? '; skipped (exists/invalid): ' . implode(', ', $u['skipped']) : '');
         }
@@ -375,11 +423,15 @@ switch ($cmd) {
 pdocu command line tool
 
   user:list
-  user:add <username> [--role=admin|editor|reader] [--name="Display Name"] [--generate]
+  user:add <username> [--superadmin] [--name="Display Name"] [--generate]
   user:passwd <username> [--generate]
   user:enable <username> | user:disable <username>
   user:delete <username>
   user:unlock
+  user:superadmin <username> [--off]
+                       (make a local account superadmin, e.g. after a lock-out)
+  roles:migrate        (move older installation-wide role mappings into every site)
+  mfa:list | mfa:reset <account>
   version              (installed version and commit)
   cache:clear          (after an update: compiled templates, PDF font cache)
   check                (PHP version, extensions, write access)

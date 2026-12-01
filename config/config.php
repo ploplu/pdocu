@@ -30,8 +30,13 @@ return [
         'idle_timeout' => 28800,        // seconds without activity until the session ends (8 h)
         'absolute_timeout' => 86400,    // maximum session lifetime (24 h)
     ],
-    // Branding (Admin → Settings) and PDF layouts (Admin → PDF layouts)
+    // Branding (Admin → Appearance) and PDF layouts (Admin → PDF layouts)
     'settings_file' => __DIR__ . '/settings.json',
+    // Admin → Sign-in & security writes here; its values win over this file and config.local.php.
+    // Locked out? Delete this file (or its "login.*" entries).
+    'security_file' => __DIR__ . '/security.json',
+    // Key that encrypts stored secrets (MFA keys, AD service password). Created on first use.
+    'secret_key_file' => __DIR__ . '/secret.key',
     'pdf_layouts_file' => __DIR__ . '/pdf-layouts.xml',
 
     'security' => [
@@ -90,6 +95,14 @@ return [
         'lockout_seconds' => 900,      // doubles with every further lockout (max ×8)
     ],
 
+    // Second factor (authenticator app codes) for the sign-in form — local accounts and AD sign-in.
+    // Windows / web server sign-in is not affected (the directory handles it).
+    //   off | optional (everyone may turn it on) | admins (required for administrators) | all (required)
+    'mfa' => [
+        'mode' => 'optional',
+        'issuer' => null,              // name shown in the authenticator app (null = application name)
+    ],
+
     // Program updates from GitHub: php bin/pdocu.php update:check | update | update:rollback (Admin → Update shows the status)
     'updater' => [
         'repo' => 'ploplu/pdocu',
@@ -117,7 +130,11 @@ return [
     ],
 
     'ldap' => [
+        // enabled = read AD groups for the role mapping; login = AD username + password on the sign-in form
         'enabled' => false,
+        'login' => false,
+        // AD sign-in without a service account: users bind as "<name>@<upn_suffix>" (e.g. corp.example)
+        'upn_suffix' => '',
         'uri' => 'ldap://dc01.corp.example:389',  // ldaps://… for TLS
         'start_tls' => false,
         'base_dn' => 'DC=corp,DC=example',

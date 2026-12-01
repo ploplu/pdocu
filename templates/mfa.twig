@@ -1,0 +1,45 @@
+{% extends 'layout.twig' %}
+{% block title %}{{ t('mfa_title') }}{% endblock %}
+{% block content %}
+    {# mode: verify (sign-in), enroll (sign-in, MFA required but not set up yet), setup (from My account) #}
+    <div class="mfa-box">
+        <div class="card">
+            <div class="card-body">
+                <div class="auth-head">
+                    <span class="brand-mark">{{ icon('lock') }}</span>
+                    <h1>{{ mode == 'verify' ? t('mfa_title') : t('mfa_setup_title') }}</h1>
+                </div>
+                {% if error %}<div class="flash flash-error" role="alert">{{ icon('alert') }}<div>{{ error }}</div></div>{% endif %}
+
+                {% if mode == 'verify' %}
+                    <p>{{ t('mfa_verify_text') }}</p>
+                {% else %}
+                    {% if mode == 'enroll' %}<p><strong>{{ t('mfa_enroll_required') }}</strong></p>{% endif %}
+                    <ol class="mfa-steps">
+                        <li>{{ t('mfa_step_app') }}</li>
+                        <li>{{ t('mfa_step_scan') }}
+                            <div class="mfa-qr">
+                                <img src="{{ qr }}" alt="QR code" width="180" height="180">
+                                <div><small class="muted">{{ t('mfa_manual_key') }}</small><br><span class="mfa-secret">{{ secret }}</span><br>
+                                    <small class="muted">{{ t('mfa_account') }}: {{ account_name }}</small></div>
+                            </div></li>
+                        <li>{{ t('mfa_step_confirm') }}</li>
+                    </ol>
+                {% endif %}
+
+                <form method="post" action="{{ root_url(action|trim('/', 'left')) }}" autocomplete="off">
+                    <input type="hidden" name="_csrf" value="{{ csrf }}">
+                    <label>{{ mode == 'verify' ? t('mfa_code_or_recovery') : t('mfa_code') }}
+                        <input type="text" name="code" class="mfa-code" required autofocus maxlength="{{ mode == 'verify' ? 11 : 7 }}"
+                               inputmode="{{ mode == 'verify' ? 'text' : 'numeric' }}" autocomplete="one-time-code" spellcheck="false" placeholder="123456">
+                    </label>
+                    <div class="form-actions">
+                        <button class="btn primary wide-btn" type="submit">{{ icon('check') }} {{ mode == 'verify' ? t('mfa_verify') : t('mfa_activate') }}</button>
+                    </div>
+                </form>
+                {% if mode == 'verify' %}<p class="hint">{{ t('mfa_lost_hint') }}</p>{% endif %}
+                {% if mode == 'setup' %}<p><a href="{{ root_url('account') }}">{{ t('cancel') }}</a></p>{% endif %}
+            </div>
+        </div>
+    </div>
+{% endblock %}

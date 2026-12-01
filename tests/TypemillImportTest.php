@@ -137,10 +137,11 @@ final class TypemillImportTest extends TestCase
         $res = TypemillImporter::importUsers($this->tm, $store);
         self::assertCount(2, $res['created']);
         $bob = $store->get('bob');
-        self::assertSame(Role::ADMIN, $bob->role);
+        self::assertSame('', $bob->role, 'no installation-wide role');
+        self::assertSame(Role::ADMIN, $res['roles']['bob'], 'site role for the site mapping');
         self::assertNotNull($store->verify('bob', 'Bob-Secret-1'), 'Typemill password still works');
         $eve = $store->get('eve');
-        self::assertSame(Role::READER, $eve->role);
+        self::assertSame(Role::READER, $res['roles']['eve']);
         self::assertTrue($eve->mustChange, 'unusable hash → new password needed');
     }
 }

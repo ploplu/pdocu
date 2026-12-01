@@ -43,16 +43,16 @@
         </div>
 
         <div class="card">
-            <div class="card-head"><h3>{{ icon('shield') }} {{ t('access') }}</h3></div>
+            <div class="card-head"><h3>{{ icon('shield') }} {{ t('site_roles') }}</h3></div>
             <div class="card-body">
-                <div class="form-grid">
-                    <label>{{ t('min_read_role') }} {{ m.role_select('read', roles, s.readRole, false) }}</label>
-                    <label>{{ t('min_edit_role') }} {{ m.role_select('edit', roles, s.editRole, false) }}</label>
-                    <label>{{ t('default_role') }} {{ m.role_select('role_default', roles, s.roles.default, true) }}</label>
-                    <label>{{ t('anonymous_role') }} {{ m.role_select('role_anonymous', roles, s.roles.anonymous, true) }}</label>
-                </div>
-                <p class="hint">{{ t('site_roles_help') }}</p>
-                {{ m.mapping_tables(s.roles, roles) }}
+                {% if is_new %}
+                    <div class="form-grid">
+                        <label>{{ t('min_read_role') }} {{ m.role_select('read', roles, s.readRole, false) }}</label>
+                    </div>
+                    <p class="hint">{{ t('site_roles_new_hint') }}</p>
+                {% else %}
+                    <p>{{ t('site_roles_where') }} <a class="btn small" href="{{ roles_url }}">{{ icon('users') }} {{ t('site_roles') }}</a></p>
+                {% endif %}
             </div>
         </div>
 

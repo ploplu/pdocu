@@ -14,6 +14,8 @@
 /config/sites.xml
 /config/settings.json
 /config/pdf-layouts.xml
+/config/security.json
+/config/secret.key
 
 # all data: content, media, attachments, history, users, sessions, caches, audit log
 /data/*

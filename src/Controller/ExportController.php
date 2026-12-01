@@ -59,6 +59,9 @@ final class ExportController extends BaseController
         @set_time_limit(300);
 
         if ($format === 'pdf') {
+            if (!$this->sites->site()->pdfExport) {
+                $this->notFound($req, 'PDF export is turned off for this site');
+            }
             $requested = $req->getQueryParams()['layout'] ?? null;
             $layout = $this->layouts->resolve(is_string($requested) ? $requested : null, $this->sites->site()->pdfLayout);
             $bytes = $this->pdf->export($path, $this->siteUrl($req), $canRead, $layout, [

@@ -10,6 +10,7 @@
         "ext-mbstring": "*",
         "ext-simplexml": "*",
         "ext-zip": "*",
+        "bacon/bacon-qr-code": "^3.0",
         "dompdf/dompdf": "^3.0",
         "league/commonmark": "^2.5",
         "php-di/php-di": "^7.0",

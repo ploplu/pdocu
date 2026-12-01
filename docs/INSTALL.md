@@ -28,7 +28,7 @@ themes/<id>/               themes: theme.json, theme.css, templates/, assets/ (o
 A **site** is an independent documentation space for a project, product or piece of software.
 Each site has its own folder tree, history, search index, edit locks, default language and
 optionally its own access rules and role mapping. Sites are defined in `config/sites.xml`
-(or under **Admin → Sites**, which only global admins can see).
+(or under **Admin → Sites**, which only superadmins can see).
 
 A request is assigned to a site in this order:
 
@@ -44,7 +44,7 @@ So `https://erp.docs.example.com/p/install` opens the article directly in the ER
 
 **No site list:** pdocu never lists the sites. There is no site switcher and no overview page,
 so people reach a site only through the address they were given (its host name or
-`/s/<id>/`). Only global admins see all sites, under Admin → Sites.
+`/s/<id>/`). Only superadmins see all sites, under Admin → Sites.
 
 **Isolation:** a site opened through its own host name shows only itself. All-sites search is
 hidden there, and `/s/<other>/` returns 404.
@@ -64,14 +64,13 @@ hidden there, and `/s/<other>/` returns 404.
 ```
 
 - `read` / `edit` raise the minimum role for the whole site. Folder and page ACLs can raise it further.
-- Within a site, roles are resolved in this order:
-  1. global admins (`roles.xml` user entries with role admin) are admins on every site;
+- Within a site, roles are resolved in this order (see [Roles](#roles-superadmins-and-site-roles)):
+  1. superadmins are admins on every site;
   2. the site's `<user>` entry;
-  3. the global `<user>` entry;
-  4. the highest matching group across site and global `<group>` entries;
-  5. the site `default`, else the global default.
-- Only global admins manage sites and `roles.xml`. Site admins manage their own site:
-  delete pages, set ACLs, rebuild the index, break locks.
+  3. the highest matching site `<group>`;
+  4. the site `default`, else the default in `roles.xml`.
+- Superadmins manage the sites, local accounts and the General settings. Site admins manage their
+  own site: settings, roles & access, guest links, deleting pages, ACLs, the search index and locks.
 - Removing a site in the UI only unregisters it. Its files stay in `data/sites/<id>/`.
 - Upgrading from a version without sites: either move `data/content` to `data/sites/<id>/content`,
   or keep it in place with `<site id="docs" dir="">`. Without any `sites.xml`, everything is a
@@ -97,7 +96,8 @@ Every host below the shared domain receives the cookie, so only use a domain who
 you control.
 
 Only `public/` may be the web root. The web server account needs **write** access
-to `data/` (and to `config/roles.xml` if you want to edit roles in the admin UI).
+to `data/`, `config/sites.xml` (site settings and roles) and `config/roles.xml` (superadmins) if they
+are changed in the admin UI.
 
 ## Setup
 
@@ -127,16 +127,73 @@ return [
 Paths in the config (`*_dir` and `*_file` settings) are converted automatically, so either spelling
 works there. UNC shares become `//server/share/…`.
 
-Copy `config/roles.example.xml` to `config/roles.xml` and add yourself as admin. Later changes
-can be made in **Admin → Role mapping**. For several sites, `config/sites.example.xml` is a
-starting point for `config/sites.xml`, or create them in **Admin → Sites**.
+Copy `config/roles.example.xml` to `config/roles.xml` and add yourself as superadmin (the setup
+wizard instead creates a local superadmin account). Later changes are made in
+**Admin → Superadmins**. For several sites, `config/sites.example.xml` is a starting point for
+`config/sites.xml`, or create them in **Admin → Sites**.
 
 ```xml
 <roles default="reader" anonymous="public">
-  <user name="jdoe" role="admin"/>
-  <group name="Docs-Editors" role="editor"/>
+  <user name="jdoe" role="superadmin"/>
+  <group name="Docs-Admins" role="superadmin"/>
 </roles>
 ```
+
+### Roles: superadmins and site roles
+
+- **Superadmin:** manages the whole installation and is admin on every site. That covers the
+  General menu: sites, local accounts, superadmins, sign-in & security, appearance, PDF layouts
+  and updates. Directory users and groups become superadmins in `roles.xml`
+  (Admin → Superadmins), local accounts on the account itself (Admin → Users → Role).
+- **Every other role is set per site.** Under **Admin → Roles & access**, a site's admins set:
+  - who may read and who may edit the site;
+  - the default role for signed-in users and the role for anonymous visitors;
+  - which users (local accounts or directory users, by user name) and which directory groups are
+    reader, editor or admin of that site.
+
+  A site admin can't take away their own admin role there.
+- **Defaults:** a site that leaves its default roles on "(inherit)" uses `default` and `anonymous`
+  from `roles.xml` (Admin → Superadmins → Defaults for sites).
+- **Upgrading from 1.4 or earlier:**
+  - `admin` entries in `roles.xml`, and local accounts with the role admin, become superadmins
+    automatically.
+  - Reader / editor entries in `roles.xml`, and local accounts with reader or editor, keep
+    applying to every site. **Move into every site** under Admin → Superadmins (or
+    `php bin/pdocu.php roles:migrate`) copies them into the role mapping of each site, so access
+    stays the same and each site's admins can then change it.
+- **Locked out?** Run `php bin/pdocu.php user:superadmin <local-account>`, or add
+  `<user name="you" role="superadmin"/>` to `config/roles.xml`.
+
+## Admin menu
+
+**Admin** in the header opens the administration. The menu has two parts.
+
+**This site** (admins of the current site):
+
+- **Overview:** identity check, search index, edit locks, deleted pages and recent activity.
+- **Site settings:**
+  - name, description, language and theme;
+  - **PDF export:** on or off for this site. Turned off, the Export menu only offers HTML, and
+    PDF addresses answer with 404. The default PDF layout is set here too.
+  - **History:** who may see the page history (older revisions, differences, restore). The
+    choices are everyone who can read the page, signed-in readers, editors and admins, or admins
+    only. Revisions are still recorded on every save; only access is limited.
+- **Roles & access:** who may read and edit the site, and its role mapping (see
+  [Roles](#roles-superadmins-and-site-roles)).
+- **Guest links.**
+
+**General** (superadmins):
+
+- **Sites:** addresses and storage.
+- **Local users.**
+- **Superadmins.**
+- **Sign-in & security** (see below).
+- **Appearance:** theme, branding and custom CSS.
+- **PDF layouts.**
+- **Update.**
+
+In `sites.xml`, the site settings are the attributes `pdf-export="off"` and
+`history="reader|editor|admin"`.
 
 ## Username detection
 
@@ -178,23 +235,24 @@ installations without integrated authentication, or an emergency admin. They sig
 user name and password at `/signin`. If Windows sign-in is also enabled, the same page offers
 "Sign in with your organisation account".
 
-- **Manage accounts** under **Admin → Users** (global admins only). You can create, edit, disable
+- **Manage accounts** under **Admin → Users** (superadmins only). You can create, edit, disable
   or delete accounts, reset passwords, and generate a random password. A generated password is
   shown once and must be changed at first sign-in.
 - **Users manage their own account** under **My account** in the user menu: password and display name.
 - **Create the first admin** (or recover access) from the command line:
 
   ```bash
-  php bin/pdocu.php user:add admin --role=admin --name="Administrator"   # asks for the password
-  php bin/pdocu.php user:add jdoe --role=editor --generate                # prints a one-time password
+  php bin/pdocu.php user:add admin --superadmin --name="Administrator"   # asks for the password
+  php bin/pdocu.php user:add jdoe --generate             # prints a one-time password; role per site
+  php bin/pdocu.php user:superadmin admin                # make an existing account superadmin (--off)
   php bin/pdocu.php user:passwd admin
   php bin/pdocu.php user:list | user:disable <u> | user:enable <u> | user:delete <u> | user:unlock
   ```
 
-- **Roles:** the role is set on the account and applies to every site. Admin means global admin.
-  A site's own `<user>` entries can change it for that site. `roles.xml` entries and directory
-  groups do **not** apply to local accounts. A new local account can't use a name that
-  `roles.xml` already maps.
+- **Roles:** a local account is either a superadmin or gets its role per site: from a user entry
+  with its name under the site's Roles & access, else the site's default role. `roles.xml`
+  entries and directory groups do **not** apply to local accounts. A new local account can't use
+  a name that `roles.xml` already lists.
 - **Web-server sign-in wins:** if the web server authenticates the whole site (Windows auth),
   that identity is used.
 - **Storage:** accounts are kept in `data/auth/users.json`, outside the web root and readable
@@ -209,8 +267,104 @@ user name and password at `/signin`. If Windows sign-in is also enabled, the sam
   - **Password policy:** at least 10 characters with 3 of 4 character classes, and it must not
     contain the user name.
   - **Audit:** every sign-in, failure, lockout and password change is written to the audit log.
-- **Configuration** is in `config.php` → `local_users` (enable/disable, password length, lockout).
-  With `enabled => false`, the sign-in link goes straight to `/login/`.
+- **Configuration** is in Admin → Sign-in & security, or `config.php` → `local_users`. With local
+  accounts and AD sign-in both off, the sign-in link goes straight to `/login/`.
+- **Two-step verification** for local accounts: see [Sign-in & security](#sign-in--security).
+
+## Sign-in & security
+
+**Admin → Sign-in & security** (superadmins) sets how people sign in and how strict pdocu is.
+The values are saved in `config/security.json` and take precedence over `config.php` and
+`config.local.php`. **Locked out?** Delete `config/security.json` on the server; the values from
+the config files apply again.
+
+**Sign-in methods** (any combination):
+
+| Method | What it does |
+|---|---|
+| Local accounts | User name and password managed in pdocu (Admin → Local users). |
+| Active Directory with user name and password | The sign-in form checks the password against AD over LDAP. Works on any web server, including shared hosting with network access to a domain controller, and needs no Windows sign-in. A local account with the same name takes precedence. People can type `jdoe`, `CORP\jdoe` or `jdoe@corp.example`. |
+| Windows / web server sign-in | Single sign-on through IIS Windows authentication, Kerberos or a reverse proxy (see [Username detection](#username-detection)). |
+| Guest links | Read access without an account (see [Guest links](#guest-links-magic-links)). Turned off, all existing links stop working. |
+
+The page refuses changes that would lock you out: at least one of local, AD or Windows sign-in
+stays on, and you can't turn off the method you're signed in with.
+
+**Active Directory connection:**
+
+- **Directory server:** `ldaps://dc01.corp.example:636`, or `ldap://` with **StartTLS**. Without
+  either, passwords travel unencrypted to the directory (the protection overview warns).
+- **With a service account** (recommended): pdocu finds the user below the *Base DN* with the
+  *User filter*, then checks the password by binding as that user. The service account also reads
+  group memberships for the role mapping.
+- **Without a service account:** set the *UPN suffix*; `jdoe` then binds as `jdoe@corp.example`.
+- The service account's password is stored encrypted. Leave the field empty to keep it.
+- **Use AD group memberships for the role mapping** turns on the group lookup (`ldap.enabled`).
+  Signed-in AD users get their role from each site's Roles & access, like Windows users.
+- **Test the AD connection** checks the saved settings: server, service account and, if you give
+  a name, the user search. It never checks a password.
+- A wrong password counts toward the lockout. If the directory is unreachable, people see
+  "cannot be reached right now"; that isn't counted, and the audit log records the cause.
+
+**Two-step verification (MFA)** with authenticator apps (TOTP: Microsoft Authenticator, Google
+Authenticator, FreeOTP, 1Password, Bitwarden …):
+
+| Policy | Effect |
+|---|---|
+| Off | No second step, even for people who set it up. |
+| Optional (default) | Everyone who uses the sign-in form can turn it on under **My account**. |
+| Required for administrators | Admins of any site, and superadmins, must use it. |
+| Required for everyone | Every sign-in with the form needs it. |
+
+- It applies to the sign-in form: local accounts and AD sign-in. Windows / web server sign-in is
+  secured by the directory and isn't asked.
+- **Setting it up:** My account → Two-step verification → scan the QR code → enter a code. When
+  MFA is required, people without it are guided through the set-up right after their password.
+  If the policy becomes required while they're signed in, they're signed out once and set it up
+  at the next sign-in.
+- **Recovery codes:** 10 single-use codes are shown once after set-up. New ones can be created
+  under My account.
+- **Lost phone:** an admin resets it under Admin → Sign-in & security → *Accounts with two-step
+  verification*, or on the server:
+
+  ```bash
+  php bin/pdocu.php mfa:list
+  php bin/pdocu.php mfa:reset alice          # local account
+  php bin/pdocu.php mfa:reset ad:jdoe        # AD account
+  ```
+
+- **Protection:** each code works only once. Wrong codes count toward the lockout. The keys are
+  stored encrypted in `data/auth/mfa.json`, and recovery codes only as hashes.
+- You can only make MFA required after you've set it up for your own account.
+
+**Passwords, lockout and sessions:** minimum password length and character types (local
+accounts); failed attempts before lockout and the lockout time; sign-out after inactivity and
+maximum session length.
+
+**Content protection:**
+
+- **Images from other web sites:** turn this off to show only uploaded images, so external
+  servers can't see who reads which page.
+- **SVG uploads.**
+- **HSTS** on HTTPS.
+- **Allowed host names** (`security.trusted_hosts`).
+
+**Protection overview:** the top of the page lists what's in place and what needs attention:
+
+- HTTPS and HSTS
+- Content-Security-Policy and HTML sanitizing (XSS)
+- CSRF protection and the session cookie
+- SVG uploads and allowed host names
+- the MFA policy, and local admins without MFA
+- lockout and password rules
+- AD encryption
+- debug mode
+- whether `data/` sits inside the web space
+- the encryption key
+
+**Encryption key:** `config/secret.key` is created on first use. It encrypts the MFA keys and the
+AD service password. Back it up together with `config/`, and don't hand it out with copies of
+`data/`. Without it, everyone has to set up MFA again and the AD password has to be entered again.
 
 ## Guest links (magic links)
 
@@ -264,13 +418,15 @@ is itself only reachable internally is a good place.
 | public | read public content (anonymous visitors) |
 | reader | read content restricted to readers |
 | editor | create/edit pages and folders, upload images, restore revisions |
-| admin  | delete, set folder/page ACLs, role mapping, rebuild index, break locks |
+| admin  | delete, set folder/page ACLs, site settings, roles & access, guest links, rebuild index, break locks |
+| superadmin | admin on every site, plus the General menu (sites, accounts, sign-in & security, updates …) |
 
-The role is resolved in this order:
+Within a site, the role is resolved in this order:
 
-1. An explicit `<user>` entry.
-2. The highest role among matching AD groups. Nested groups count, and a group can be given as a full DN or just its CN.
-3. `default`.
+1. Superadmin → admin.
+2. The site's `<user>` entry.
+3. The highest role among the site's matching AD groups. Nested groups count, and a group can be given as a full DN or just its CN.
+4. The site's `default`, else `default` in `roles.xml`.
 
 Folder settings (`_folder.xml`) and page settings (`<acl>`) can only **raise** the
 minimum read/edit role, and they apply to everything below that folder. Drafts are
@@ -372,7 +528,7 @@ To allow larger files, raise all four.
 
 ## Branding
 
-**Admin → Settings** (global admins only) sets:
+**Admin → Appearance** (superadmins only) sets:
 - the **theme** (see below);
 - the **application name** shown in the header, page titles and PDF exports;
 - an optional accent colour (otherwise the theme's own);
@@ -517,7 +673,11 @@ Defaults that need no configuration:
 | Information leakage | No error details unless `debug`; `X-Powered-By` is removed; HTML pages are `Cache-Control: no-store`. |
 | Spoofed identity | Proxy user headers are accepted only from `trusted_proxies`. `dev_user` only works with PHP's built-in development server. |
 | Password attacks (local accounts) | Argon2id/bcrypt hashes, lockout after repeated failures, no user enumeration, password policy, sessions end when the password changes. |
+| Stolen passwords | Optional or required two-step verification (TOTP) for form sign-ins, single-use codes, hashed recovery codes, keys encrypted at rest. |
+| AD sign-in | Empty passwords are refused before any bind (LDAP would treat them as anonymous), user input is LDAP-escaped, only "invalid credentials" counts as a wrong password. |
 | Traceability | The audit log `data/audit.log` records saves, deletes, restores, uploads, and role, site, layout and settings changes. The site admin page shows recent activity. |
+
+Admin → Sign-in & security shows these protections as a check list.
 
 For production:
 - Use HTTPS.
@@ -599,8 +759,8 @@ stay compatible, so there is no migration step.
 ### Version number
 
 The program version is kept in the file `VERSION` (for example `1.0.0`). It appears in the page
-footer as *pdocu 1.0.0*. Global admins see the exact commit when they hover over it, and the
-number links to Admin → Update. To show the number to global admins only, set
+footer as *pdocu 1.0.0*. Superadmins see the exact commit when they hover over it, and the
+number links to Admin → Update. To show the number to superadmins only, set
 `'show_version' => false` in `config.local.php`. `php bin/pdocu.php version` prints the
 version and the commit.
 
@@ -659,9 +819,9 @@ What `update` does:
 7. While files are being replaced, visitors get a short *"being updated"* page with status 503.
    Afterwards it clears the caches.
 
-**Private repository:** create a fine-grained token on GitHub (*Settings → Developer settings →
-Fine-grained tokens*, only this repository, *Contents: read-only*). Put it in
-`config.local.php`:
+**GitHub token (optional):** the repository is public, so no token is needed. Set one only for
+a private fork, or if the server hits GitHub's limit of 60 anonymous API requests per hour.
+Create a fine-grained token (*Contents: read-only*) and put it in `config.local.php`:
 
 ```php
 'updater' => ['token' => 'github_pat_…'],
@@ -671,7 +831,7 @@ You can also set the environment variable `PDOCU_GITHUB_TOKEN` for the shell tha
 update. The **Admin → Update** page reads `config.local.php` only, so put the token there if
 you want that page to check for updates too.
 
-**Admin → Update** (global admins) shows the installed version and checks GitHub for a newer
+**Admin → Update** (superadmins) shows the installed version and checks GitHub for a newer
 one, with the list of changes. On a normal server you install with the command above, because
 the web server account normally may not write the program files, and it shouldn't. On shared
 hosting, the page can install updates itself (see the next section).
@@ -694,8 +854,7 @@ setup wizard in the browser and updates from **Admin → Update**.
    [newest release](https://github.com/ploplu/pdocu/releases/latest).
 3. Upload **only this file** into the empty folder that should hold pdocu, e.g.
    `public_html/docs/`. Then open it in the browser: `https://example.com/docs/pdocu-install.php`.
-4. Check the requirements it lists. While the repository is private, enter a GitHub token
-   ("Contents: read-only"). Then click **Download and install**.
+4. Check the requirements it lists, then click **Download and install**.
    - The installer downloads the newest release package, which includes `vendor/`, and checks
      its SHA-256 digest.
    - It unpacks the package into the folder and deletes itself.
@@ -705,9 +864,8 @@ setup wizard in the browser and updates from **Admin → Update**.
      wrong attempts the file gets a new code.
    - Then enter the name of the documentation, the first site, who may read it (everybody, or
      signed-in users and guest links) and the language.
-   - Next, create the administrator account. Optionally enter the GitHub token for updates,
-     which the installer passes on, and choose whether updates may be installed from the
-     browser.
+   - Next, create the administrator account and choose whether updates may be installed
+     from the browser.
    - **Install** writes `config/config.local.php`, `config/sites.xml` and `config/roles.xml`
      and creates the first site with a home page and the admin account. It then signs you in.
 
@@ -744,7 +902,6 @@ After installing, check that `https://example.com/docs/data/setup-code.txt` and
     'ref' => 'release',       // published releases only
     'source' => 'package',    // always the package with vendor/: Composer is not needed
     'web' => true,            // "Install" and "Restore previous version" buttons in Admin → Update
-    'token' => 'github_pat_…' // only for a private repository
 ],
 ```
 
@@ -828,7 +985,8 @@ practice.
 
 ## Backup
 
-Copy `data/` and `config/`. Everything is plain files.
+Copy `data/` and `config/`. Everything is plain files. `config/secret.key` decrypts the MFA keys
+and the stored AD password: keep it with the backup of `config/`.
 
 ## Development
 

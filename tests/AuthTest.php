@@ -70,10 +70,12 @@ final class AuthTest extends TestCase
         $resolver = new RoleResolver($rc, $groups);
         $u = fn(string $n) => new User($n);
         self::assertSame(Role::PUBLIC, $resolver->roleFor(User::anonymous()));
-        self::assertSame(Role::ADMIN, $resolver->roleFor($u('boss')));
+        // "admin" in roles.xml (older files) = superadmin
+        self::assertSame(Role::SUPERADMIN, $resolver->roleFor($u('boss')));
+        self::assertSame(['boss'], $rc->superUsers);
         self::assertSame(Role::EDITOR, $resolver->roleFor($u('ed')));
-        self::assertSame(Role::ADMIN, $resolver->roleFor($u('both')), 'highest group role, CN match');
-        self::assertSame(Role::READER, $resolver->roleFor($u('intern')), 'manual entry wins over groups');
+        self::assertSame(Role::SUPERADMIN, $resolver->roleFor($u('both')), 'superadmin group, CN match');
+        self::assertSame(Role::SUPERADMIN, $resolver->roleFor($u('intern')), 'a superadmin group wins over any mapping');
         self::assertSame(Role::READER, $resolver->roleFor($u('nobody')), 'default role');
     }
 

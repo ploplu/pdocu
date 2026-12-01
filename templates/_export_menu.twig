@@ -4,10 +4,12 @@
     <div class="menu-items">
         <div class="menu-label">HTML</div>
         <a href="{{ url('export/html/' ~ path) }}">{{ icon('file') }} {{ is_folder ? t('export_html_zip') : t('export_html') }}</a>
+        {% if pdf_export %}
         <div class="menu-sep"></div>
         <div class="menu-label">PDF</div>
         {% for l in pdf_layouts %}
             <a href="{{ url('export/pdf/' ~ path) }}?layout={{ l.id|url_encode }}">{{ icon('printer') }} {{ l.label() }}{% if site and site.pdfLayout == l.id %} <span class="badge">{{ t('default') }}</span>{% endif %}</a>
         {% endfor %}
+        {% endif %}
     </div>
 </details>

@@ -69,7 +69,7 @@ final class MagicLinkTest extends TestCase
         self::assertSame(Role::READER, $r->roleFor($guest, $docs));
         self::assertSame(Role::PUBLIC, $r->roleFor($guest, $erp), 'other site: no access');
         self::assertSame(Role::PUBLIC, $r->roleFor($guest), 'never a global role');
-        self::assertFalse($guest->isGlobalAdmin());
+        self::assertFalse($guest->isSuperadmin());
 
         // signed-in users keep their own (higher) role; the link never lowers or raises it beyond reader
         $ed = new User('ed', source: 'server');

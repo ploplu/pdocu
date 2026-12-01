@@ -21,7 +21,7 @@
                 <tr>
                     <td><code>{{ a.username }}</code></td>
                     <td>{{ a.displayName }}{% if a.email %}<br><small class="muted">{{ a.email }}</small>{% endif %}</td>
-                    <td><span class="role-badge role-{{ a.role }}">{{ t('role_' ~ a.role) }}</span></td>
+                    <td>{% if a.role %}<span class="role-badge role-{{ a.role }}">{{ t('role_' ~ a.role) }}</span>{% else %}<span class="muted">{{ t('role_per_site') }}</span>{% endif %}</td>
                     <td>{% if a.active %}<span class="badge">{{ t('active') }}</span>{% else %}<span class="badge badge-archived">{{ t('disabled') }}</span>{% endif %}
                         {% if a.mustChange %}<span class="badge badge-draft">{{ t('must_change_short') }}</span>{% endif %}</td>
                     <td class="small muted">{{ a.lastLogin ? a.lastLogin|iso_date : '—' }}</td>

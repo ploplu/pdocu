@@ -1,6 +1,6 @@
-{% macro role_select(name, roles, selected, allow_empty) %}
+{% macro role_select(name, roles, selected, allow_empty, inherited = null) %}
     <select name="{{ name }}">
-        {% if allow_empty %}<option value="">{{ t('inherit') }}</option>{% endif %}
+        {% if allow_empty %}<option value="">{{ t('inherit') }}{% if inherited %} ({{ inherited }}){% endif %}</option>{% endif %}
         {% for r in roles %}<option value="{{ r }}" {{ selected == r ? 'selected' }}>{{ t('role_' ~ r) }}</option>{% endfor %}
     </select>
 {% endmacro %}

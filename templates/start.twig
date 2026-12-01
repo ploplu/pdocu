@@ -15,6 +15,6 @@
         {% if not user.authenticated and login_enabled %}
             <a class="btn primary" href="{{ root_url(signin_path) }}?return={{ current_uri|url_encode }}">{{ icon('login') }} {{ t('login') }}</a>
         {% endif %}
-        {% if is_global_admin %}<a class="btn" href="{{ root_url('admin/sites') }}">{{ icon('settings') }} {{ t('manage_sites') }}</a>{% endif %}
+        {% if is_superadmin %}<a class="btn" href="{{ root_url('admin/sites') }}">{{ icon('settings') }} {{ t('manage_sites') }}</a>{% endif %}
     </p>
 {% endblock %}

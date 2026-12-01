@@ -121,13 +121,6 @@ final class Setup
         return true;
     }
 
-    /** Values handed over by the one-file installer (the GitHub token it used). */
-    public function prefill(): array
-    {
-        $d = json_decode((string)@file_get_contents($this->data . '/setup-prefill.json'), true);
-        return is_array($d) ? array_intersect_key($d, ['token' => true]) : [];
-    }
-
     public function programWritable(): bool
     {
         return is_writable($this->root . '/src') && is_writable($this->root);
@@ -135,7 +128,7 @@ final class Setup
 
     /**
      * Validates the form and writes the installation's files.
-     * @param array<string,mixed> $in app_name, site_title, read, lang, username, display_name, password, password2, token, web_updates
+     * @param array<string,mixed> $in app_name, site_title, read, lang, username, display_name, password, password2, web_updates
      * @return array{errors:array<string,list<string>>,user:?LocalUser} errors: field → translation keys
      */
     public function install(array $in): array
@@ -149,7 +142,6 @@ final class Setup
         $lang = in_array($s('lang'), $languages, true) ? $s('lang') : (string)($this->config['default_lang'] ?? 'en');
         $username = LocalUserStore::normalizeName($s('username'));
         $password = (string)($in['password'] ?? '');
-        $token = $s('token');
 
         if ($appName === '') {
             $errors['app_name'] = ['setup_err_required'];
@@ -166,9 +158,6 @@ final class Setup
             $errors['password'] = $policy;
         } elseif ($password !== (string)($in['password2'] ?? '')) {
             $errors['password2'] = ['setup_err_mismatch'];
-        }
-        if ($token !== '' && !preg_match('/^[A-Za-z0-9_]{20,255}$/', $token)) {
-            $errors['token'] = ['setup_err_token'];
         }
         if ($errors !== []) {
             return ['errors' => $errors, 'user' => null];
@@ -199,9 +188,9 @@ final class Setup
                 . "Use *Edit* to change it and *New* to add pages and folders.\n", $d));
         }
 
-        // 2. the first admin (a local account; admins of local accounts manage every site)
+        // 2. the first superadmin (a local account; manages every site and the installation)
         $user = new LocalUser($username);
-        $user->role = Role::ADMIN;
+        $user->role = Role::SUPERADMIN;
         $user->displayName = mb_substr($s('display_name'), 0, 100);
         $user->created = gmdate('Y-m-d\TH:i:s\Z');
         $store->setPassword($user, $password);
@@ -223,7 +212,6 @@ final class Setup
                 'ref' => 'release',
                 'source' => 'auto',
                 'web' => !empty($in['web_updates']),
-                'token' => $token !== '' ? $token : null,
             ],
         ];
         AtomicFile::write($this->root . '/config/config.local.php', self::phpConfig($local));
@@ -232,7 +220,6 @@ final class Setup
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
         @unlink($this->codeFile());
         @unlink($this->data . '/setup-attempts');
-        @unlink($this->data . '/setup-prefill.json');
         // requests before the site existed used the implicit single site; its empty folders can go
         foreach (['content', 'history', 'index', 'locks'] as $d) {
             @rmdir($this->data . '/' . $d);

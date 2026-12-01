@@ -40,6 +40,8 @@ final class View
         $user = $req->getAttribute('user') ?? User::anonymous();
         $active = (string)($data['active_path'] ?? '');
         $withSite = $this->sites->isResolved() && !($data['no_site'] ?? false);
+        $formLogin = (bool)($this->config['local_users']['enabled'] ?? true)
+            || (!empty($this->config['ldap']['login']) && function_exists('ldap_connect'));
         $settings = $this->c->get(\Pdocu\Settings\Settings::class);
         $isolated = $this->sites->isHostBound();
         $theme = $this->theme($req, $user, $settings);
@@ -59,25 +61,30 @@ final class View
             'role' => $user->role,
             'is_editor' => $user->hasRole('editor'),
             'is_admin' => $user->hasRole('admin'),
-            'is_global_admin' => $user->isGlobalAdmin(),
+            'is_superadmin' => $user->isSuperadmin(),
             'csrf' => CsrfMiddleware::token(),
             'lang' => $this->translator->lang(),
             'languages' => $this->translator->languages(),
             'site' => $withSite ? $this->sites->site() : null,
+            // the admin menu offers the current site's pages on superadmin pages too
+            'admin_site' => $this->sites->isResolved() ? $this->sites->site() : null,
+            // Admin → Site settings: history visibility and PDF export
+            'can_history' => !$withSite || $this->sites->site()->historyVisibleTo($user->role),
+            'pdf_export' => !$withSite || $this->sites->site()->pdfExport,
             // a site opened through its own host name hides all other sites
             'multi_site' => !$isolated && count($this->sites->registry()->all()) > 1,
             'tree' => $withSite ? $this->c->get(TreeBuilder::class)->build($user, $active) : [],
             'root_title' => $withSite ? $this->c->get(PageRepository::class)->titleOf('') : $settings->appName(),
             'current_uri' => $this->sites->originalUri(),
-            'login_enabled' => (bool)($this->config['auth']['login_route'] ?? true) || (bool)($this->config['local_users']['enabled'] ?? true),
-            // local accounts enabled → sign-in page offering all methods, else straight to /login/
-            'signin_path' => ($this->config['local_users']['enabled'] ?? true) ? 'signin' : 'login/',
+            'login_enabled' => (bool)($this->config['auth']['login_route'] ?? true) || $formLogin,
+            // sign-in form (local accounts / AD) → sign-in page offering all methods, else straight to /login/
+            'signin_path' => $formLogin ? 'signin' : 'login/',
             'flash' => $this->takeFlash(),
             // magic link on the current site (only shown to visitors without an account)
             'guest_access' => $withSite ? ($user->grants[$this->sites->site()->id] ?? null) : null,
             // footer: version number for everyone (config show_version), the exact commit only for admins
-            'app_version' => ($this->config['show_version'] ?? true) || $user->isGlobalAdmin() ? \Pdocu\Version::number() : null,
-            'app_commit' => $user->isGlobalAdmin() ? \Pdocu\Version::commit((string)($this->config['data_dir'] ?? '')) : null,
+            'app_version' => ($this->config['show_version'] ?? true) || $user->isSuperadmin() ? \Pdocu\Version::number() : null,
+            'app_commit' => $user->isSuperadmin() ? \Pdocu\Version::commit((string)($this->config['data_dir'] ?? '')) : null,
         ];
         return $this->twig->render($res->withStatus($status), $template, $data + $ctx);
     }
@@ -89,9 +96,9 @@ final class View
     private function theme(ServerRequestInterface $req, User $user, \Pdocu\Settings\Settings $settings): Theme
     {
         $themes = $this->c->get(ThemeRegistry::class);
-        // global admins can preview a theme while browsing (?theme_preview=<id> / off)
+        // superadmins can preview a theme while browsing (?theme_preview=<id> / off)
         $preview = null;
-        if ($user->isGlobalAdmin()) {
+        if ($user->isSuperadmin()) {
             $q = $req->getQueryParams()['theme_preview'] ?? null;
             if (is_string($q)) {
                 if ($themes->get($q) !== null) {

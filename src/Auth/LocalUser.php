@@ -8,7 +8,11 @@ final class LocalUser
 {
     public string $displayName = '';
     public string $email = '';
-    public string $role = Role::READER;
+    /**
+     * superadmin, or "" = role per site (site role mapping, else the site default).
+     * Older accounts may still carry reader / editor (applies to every site until moved into the sites).
+     */
+    public string $role = '';
     public string $passwordHash = '';
     public bool $active = true;
     /** user must choose a new password at the next sign-in */
@@ -55,7 +59,7 @@ final class LocalUser
         $u = new self($username);
         $u->displayName = (string)($a['display_name'] ?? '');
         $u->email = (string)($a['email'] ?? '');
-        $u->role = Role::isValid($a['role'] ?? null) ? $a['role'] : Role::READER;
+        $u->role = self::normalizeRole($a['role'] ?? '');
         $u->passwordHash = (string)($a['password'] ?? '');
         $u->active = (bool)($a['active'] ?? true);
         $u->mustChange = (bool)($a['must_change'] ?? false);
@@ -63,5 +67,15 @@ final class LocalUser
         $u->passwordChanged = (string)($a['password_changed'] ?? '');
         $u->lastLogin = (string)($a['last_login'] ?? '');
         return $u;
+    }
+
+    /** "admin" on a local account always meant admin of everything → superadmin */
+    public static function normalizeRole(mixed $role): string
+    {
+        return match (true) {
+            $role === Role::SUPERADMIN, $role === Role::ADMIN => Role::SUPERADMIN,
+            $role === Role::READER, $role === Role::EDITOR => $role,
+            default => '',
+        };
     }
 }

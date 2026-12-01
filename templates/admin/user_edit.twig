@@ -24,7 +24,9 @@
                 <label>{{ t('email') }} <input type="text" name="email" value="{{ a.email }}" maxlength="200" inputmode="email"></label>
                 <label>{{ t('role') }}
                     <select name="role" {{ is_self ? 'disabled' }}>
-                        {% for r in roles %}{% if r != 'public' %}<option value="{{ r }}" {{ a.role == r ? 'selected' }}>{{ t('role_' ~ r) }}</option>{% endif %}{% endfor %}
+                        <option value="" {{ a.role == '' ? 'selected' }}>{{ t('role_per_site') }}</option>
+                        <option value="superadmin" {{ a.role == 'superadmin' ? 'selected' }}>{{ t('role_superadmin') }}</option>
+                        {% if a.role in ['reader', 'editor'] %}<option value="legacy" selected>{{ t('role_legacy', {'role': t('role_' ~ a.role)}) }}</option>{% endif %}
                     </select>
                     <span class="hint">{{ t('local_role_hint') }}</span>
                 </label>

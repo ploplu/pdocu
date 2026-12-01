@@ -32,8 +32,23 @@ final class AuthController extends BaseController
         private readonly \Pdocu\Auth\UserPreferences $prefs,
         private readonly \Pdocu\Theme\ThemeRegistry $themes,
         private readonly \Pdocu\Settings\Settings $settings,
+        private readonly \Pdocu\Auth\Mfa $mfa,
+        private readonly \Pdocu\Auth\MfaStore $mfaStore,
+        private readonly ?\Pdocu\Auth\LdapAuthenticator $ldap = null,
     ) {
         parent::__construct($basePath);
+    }
+
+    /** AD username + password on the sign-in form */
+    private function adEnabled(): bool
+    {
+        return $this->ldap !== null && !empty($this->config['ldap']['login']);
+    }
+
+    /** the sign-in form is offered when local accounts or AD sign-in are on */
+    private function formEnabled(): bool
+    {
+        return $this->localEnabled() || $this->adEnabled();
     }
 
     private function localEnabled(): bool
@@ -57,7 +72,7 @@ final class AuthController extends BaseController
         if ($this->basePath !== '' && str_starts_with($r, $this->basePath)) {
             $r = substr($r, strlen($this->basePath)) ?: '/';
         }
-        if (in_array(strtok($r, '?'), ['/signin', '/logout', '/login', '/login/'], true)) {
+        if (in_array(strtok($r, '?'), ['/signin', '/signin/mfa', '/logout', '/login', '/login/'], true)) {
             return '/';
         }
         return $r;
@@ -65,7 +80,8 @@ final class AuthController extends BaseController
 
     private static function clearIdentity(): void
     {
-        unset($_SESSION['pdocu_user'], $_SESSION['pdocu_local'], $_SESSION['pdocu_local_ver']);
+        unset($_SESSION['pdocu_user'], $_SESSION['pdocu_local'], $_SESSION['pdocu_local_ver'], $_SESSION['pdocu_auth'],
+            $_SESSION['pdocu_mfa_ok'], $_SESSION['pdocu_mfa_pending'], $_SESSION['pdocu_mfa_setup']);
         foreach (array_keys($_SESSION) as $k) {
             if (str_starts_with((string)$k, 'pdocu_groups_')) {
                 unset($_SESSION[$k]);
@@ -83,6 +99,7 @@ final class AuthController extends BaseController
             self::clearIdentity();
             session_regenerate_id(true);
             $_SESSION['pdocu_user'] = $raw;
+            $_SESSION['pdocu_auth'] = 'windows';
             $this->audit($req, 'login.windows', ['account' => $raw]);
         }
         return $this->redirect($res, $this->returnTo($req));
@@ -96,57 +113,261 @@ final class AuthController extends BaseController
 
     private function renderSignin(ServerRequestInterface $req, ResponseInterface $res, ?string $error = null, int $status = 200): ResponseInterface
     {
-        if (!$this->localEnabled()) {
+        if (!$this->formEnabled() && $this->windowsEnabled()) {
             return $this->redirect($res, '/login/?return=' . rawurlencode($this->basePath . $this->returnTo($req)));
         }
         return $this->view->render($req, $res, 'signin.twig', [
             'return' => $this->basePath . $this->returnTo($req),
             'windows_enabled' => $this->windowsEnabled(),
+            'form_enabled' => $this->formEnabled(),
+            'ad_enabled' => $this->adEnabled(),
+            'local_enabled' => $this->localEnabled(),
             'username' => $this->str($this->body($req), 'username'),
             'error' => $error,
             'no_site' => true,
         ], $status);
     }
 
-    /** POST /signin */
+    /** POST /signin — local account or AD username + password, then the second factor if needed */
     public function signin(ServerRequestInterface $req, ResponseInterface $res): ResponseInterface
     {
-        if (!$this->localEnabled()) {
+        if (!$this->formEnabled()) {
             $this->notFound($req);
         }
         $b = $this->body($req);
-        $name = LocalUserStore::normalizeName($this->str($b, 'username'));
+        $input = $this->str($b, 'username');
+        $name = LocalUserStore::normalizeName($input);
         $password = is_string($b['password'] ?? null) ? $b['password'] : '';
         $ip = (string)($req->getServerParams()['REMOTE_ADDR'] ?? '');
+        // "CORP\jdoe", "jdoe@corp" and "jdoe" are one account for the lockout
+        $throttleName = $this->adEnabled() ? (\Pdocu\Auth\LdapAuthenticator::accountName($input) ?? $name) : $name;
 
-        $wait = $this->throttle->blockedFor($name, $ip);
+        $wait = $this->throttle->blockedFor($throttleName, $ip);
         if ($wait > 0) {
-            $this->audit($req, 'login.blocked', ['account' => $name]);
+            $this->audit($req, 'login.blocked', ['account' => mb_substr($throttleName, 0, 64)]);
             return $this->renderSignin($req, $res, $this->t->t('login_locked', ['minutes' => (int)ceil($wait / 60)]), 429);
         }
-        $account = ($name !== '' && $password !== '' && strlen($password) <= 1024) ? $this->local->verify($name, $password) : null;
-        if ($account === null) {
-            $this->throttle->failure($name, $ip);
-            $this->audit($req, 'login.failed', ['account' => mb_substr($name, 0, 64)]);
+        $identity = null;
+        if ($name !== '' && $password !== '' && strlen($password) <= 1024) {
+            $local = $this->localEnabled() ? $this->local->get($name) : null;
+            if ($local !== null || !$this->adEnabled()) {
+                // a local account with this name always wins over the directory
+                $account = $this->localEnabled() ? $this->local->verify($name, $password) : null;
+                $identity = $account !== null ? ['kind' => 'local', 'name' => $account->username] : null;
+            } else {
+                try {
+                    $adName = $this->ldap->authenticate($input, $password);
+                    $identity = $adName !== null ? ['kind' => 'ad', 'name' => $adName] : null;
+                } catch (\RuntimeException $e) {
+                    $this->audit($req, 'login.ad_error', ['error' => mb_substr($e->getMessage(), 0, 200)]);
+                    return $this->renderSignin($req, $res, $this->t->t('login_ad_unavailable'), 503);
+                }
+            }
+        }
+        if ($identity === null) {
+            $this->throttle->failure($throttleName, $ip);
+            $this->audit($req, 'login.failed', ['account' => mb_substr($throttleName, 0, 64)]);
             usleep(random_int(150_000, 400_000));
             return $this->renderSignin($req, $res, $this->t->t('login_invalid'), 401);
         }
+        $this->throttle->success($throttleName, $ip);
 
-        $this->throttle->success($name, $ip);
+        $key = \Pdocu\Auth\MfaStore::key($identity['kind'], $identity['name']);
+        $enrolled = $this->mfaStore->isEnrolled($key);
+        if ($this->mfa->enabled() && ($enrolled || $this->mfa->requiredFor($this->identityUser($identity)))) {
+            // the password is right; the identity is only set once the second factor is checked too
+            self::clearIdentity();
+            session_regenerate_id(true);
+            $_SESSION['pdocu_mfa_pending'] = $identity + ['return' => $this->returnTo($req), 't' => time(),
+                    'enroll' => !$enrolled, 'secret' => $enrolled ? null : \Pdocu\Auth\Totp::secret()];
+            return $this->redirect($res, '/signin/mfa');
+        }
+        return $this->finishSignin($req, $res, $identity, $this->returnTo($req), false);
+    }
+
+    /** A User object for the policy check (roles) before the identity is in the session. */
+    private function identityUser(array $identity): \Pdocu\Auth\User
+    {
+        if ($identity['kind'] === 'local') {
+            $u = new \Pdocu\Auth\User($identity['name'], '', $identity['name'], 'local');
+            $u->localRole = $this->local->get($identity['name'])?->role;
+            return $u;
+        }
+        return new \Pdocu\Auth\User($identity['name'], '', $identity['name'], 'session');
+    }
+
+    private function finishSignin(ServerRequestInterface $req, ResponseInterface $res, array $identity, string $return, bool $mfaOk): ResponseInterface
+    {
         self::clearIdentity();
         session_regenerate_id(true);
+        $_SESSION['pdocu_start'] = time();
+        $_SESSION['pdocu_mfa_ok'] = $mfaOk;
+        if ($identity['kind'] === 'ad') {
+            $_SESSION['pdocu_user'] = $identity['name'];
+            $_SESSION['pdocu_auth'] = 'ad';
+            $this->audit($req, 'login.ad', ['account' => $identity['name'], 'mfa' => $mfaOk]);
+            return $this->redirect($res, $return);
+        }
+        $account = $this->local->get($identity['name']);
+        if ($account === null || !$account->active) {
+            return $this->renderSignin($req, $res, $this->t->t('login_invalid'), 401);
+        }
         $_SESSION['pdocu_local'] = $account->username;
         $_SESSION['pdocu_local_ver'] = $account->sessionVersion();
-        $_SESSION['pdocu_start'] = time();
         $account->lastLogin = self::now();
         $this->local->save($account);
-        $this->audit($req, 'login.local', ['account' => $account->username]);
-
+        $this->audit($req, 'login.local', ['account' => $account->username, 'mfa' => $mfaOk]);
         if ($account->mustChange) {
             View::flash('info', $this->t->t('pw_change_required'));
             return $this->redirect($res, '/account');
         }
-        return $this->redirect($res, $this->returnTo($req));
+        return $this->redirect($res, $return);
+    }
+
+    /** @return array{kind:string,name:string,return:string,t:int,enroll:bool,secret:?string}|null */
+    private static function pending(): ?array
+    {
+        $p = $_SESSION['pdocu_mfa_pending'] ?? null;
+        if (!is_array($p) || (int)($p['t'] ?? 0) < time() - 600) {
+            unset($_SESSION['pdocu_mfa_pending']);
+            return null;
+        }
+        return $p;
+    }
+
+    /** GET /signin/mfa — code entry, or first-time set-up when MFA is required */
+    public function mfaForm(ServerRequestInterface $req, ResponseInterface $res): ResponseInterface
+    {
+        $p = self::pending();
+        if ($p === null) {
+            View::flash('info', $this->t->t('mfa_expired'));
+            return $this->redirect($res, '/signin');
+        }
+        return $this->renderMfa($req, $res, $p['enroll'] ? 'enroll' : 'verify', $p['name'], (string)$p['secret'], '/signin/mfa');
+    }
+
+    private function renderMfa(ServerRequestInterface $req, ResponseInterface $res, string $mode, string $name, string $secret,
+                               string $action, ?string $error = null, int $status = 200): ResponseInterface
+    {
+        $vars = ['mode' => $mode, 'action' => $action, 'error' => $error, 'no_site' => true, 'account_name' => $name];
+        if ($secret !== '' && $mode !== 'verify') {
+            $issuer = $this->mfa->issuer($this->settings->appName());
+            $vars['qr'] = \Pdocu\Auth\Mfa::qrDataUri(\Pdocu\Auth\Totp::uri($issuer, $name, $secret));
+            $vars['secret'] = \Pdocu\Auth\Totp::grouped($secret);
+        }
+        return $this->view->render($req, $res, 'mfa.twig', $vars, $status);
+    }
+
+    /** POST /signin/mfa */
+    public function mfaVerify(ServerRequestInterface $req, ResponseInterface $res): ResponseInterface
+    {
+        $p = self::pending();
+        if ($p === null) {
+            View::flash('info', $this->t->t('mfa_expired'));
+            return $this->redirect($res, '/signin');
+        }
+        $ip = (string)($req->getServerParams()['REMOTE_ADDR'] ?? '');
+        $code = $this->str($this->body($req), 'code');
+        if (($wait = $this->throttle->blockedFor($p['name'], $ip)) > 0) {
+            unset($_SESSION['pdocu_mfa_pending']);
+            View::flash('error', $this->t->t('login_locked', ['minutes' => (int)ceil($wait / 60)]));
+            return $this->redirect($res, '/signin');
+        }
+        $key = \Pdocu\Auth\MfaStore::key($p['kind'], $p['name']);
+        if ($p['enroll']) {
+            $step = \Pdocu\Auth\Totp::verify((string)$p['secret'], $code);
+            if ($step !== null) {
+                $codes = $this->mfaStore->enroll($key, (string)$p['secret'], $step);
+                $this->throttle->success($p['name'], $ip);
+                $this->audit($req, 'mfa.enroll', ['account' => $key]);
+                $r = $this->finishSignin($req, $res, $p, '/account', true);
+                $_SESSION['pdocu_recovery_codes'] = $codes;        // shown once on "My account"
+                View::flash('success', $this->t->t('mfa_enabled'));
+                return $r;
+            }
+        } else {
+            $how = $this->mfaStore->verify($key, $code);
+            if ($how !== null) {
+                $this->throttle->success($p['name'], $ip);
+                $r = $this->finishSignin($req, $res, $p, (string)$p['return'], true);
+                if ($how === 'recovery') {
+                    $this->audit($req, 'mfa.recovery_used', ['account' => $key]);
+                    View::flash('warning', $this->t->t('mfa_recovery_used', ['n' => $this->mfaStore->recoveryLeft($key)]));
+                }
+                return $r;
+            }
+        }
+        $this->throttle->failure($p['name'], $ip);
+        $this->audit($req, 'mfa.failed', ['account' => $key]);
+        usleep(random_int(150_000, 400_000));
+        return $this->renderMfa($req, $res, $p['enroll'] ? 'enroll' : 'verify', $p['name'], (string)$p['secret'], '/signin/mfa',
+            $this->t->t('mfa_wrong'), 401);
+    }
+
+    /** GET /account/mfa — set up the authenticator app (signed-in form users) */
+    public function mfaSetup(ServerRequestInterface $req, ResponseInterface $res): ResponseInterface
+    {
+        $user = $this->user($req);
+        $key = $this->mfa->keyOf($user);
+        if ($key === null || !$this->mfa->enabled()) {
+            $this->deny($req);
+        }
+        if ($this->mfaStore->isEnrolled($key)) {
+            return $this->redirect($res, '/account');
+        }
+        $_SESSION['pdocu_mfa_setup'] ??= \Pdocu\Auth\Totp::secret();
+        return $this->renderMfa($req, $res, 'setup', $user->name, (string)$_SESSION['pdocu_mfa_setup'], '/account/mfa');
+    }
+
+    /** POST /account/mfa — confirm the first code */
+    public function mfaSetupConfirm(ServerRequestInterface $req, ResponseInterface $res): ResponseInterface
+    {
+        $user = $this->user($req);
+        $key = $this->mfa->keyOf($user);
+        $secret = (string)($_SESSION['pdocu_mfa_setup'] ?? '');
+        if ($key === null || !$this->mfa->enabled() || $secret === '') {
+            return $this->redirect($res, '/account');
+        }
+        $step = \Pdocu\Auth\Totp::verify($secret, $this->str($this->body($req), 'code'));
+        if ($step === null) {
+            return $this->renderMfa($req, $res, 'setup', $user->name, $secret, '/account/mfa', $this->t->t('mfa_wrong'), 422);
+        }
+        unset($_SESSION['pdocu_mfa_setup']);
+        $_SESSION['pdocu_recovery_codes'] = $this->mfaStore->enroll($key, $secret, $step);
+        $_SESSION['pdocu_mfa_ok'] = true;
+        $this->audit($req, 'mfa.enroll', ['account' => $key]);
+        View::flash('success', $this->t->t('mfa_enabled'));
+        return $this->redirect($res, '/account');
+    }
+
+    /** POST /account/mfa/disable | /account/mfa/recovery — both need a current code from the app */
+    public function mfaManage(ServerRequestInterface $req, ResponseInterface $res): ResponseInterface
+    {
+        $user = $this->user($req);
+        $key = $this->mfa->keyOf($user);
+        if ($key === null || !$this->mfaStore->isEnrolled($key)) {
+            return $this->redirect($res, '/account');
+        }
+        $disable = str_ends_with($req->getUri()->getPath(), '/disable');
+        if ($disable && $this->mfa->requiredFor($user)) {
+            View::flash('error', $this->t->t('mfa_required_cannot_disable'));
+            return $this->redirect($res, '/account');
+        }
+        // only the app's code counts here (a recovery code would be used up)
+        $code = preg_replace('/\s+/', '', $this->str($this->body($req), 'code')) ?? '';
+        if (!preg_match('/^\d{6}$/', $code) || $this->mfaStore->verify($key, $code) !== 'totp') {
+            View::flash('error', $this->t->t('mfa_wrong'));
+            return $this->redirect($res, '/account');
+        }
+        if ($disable) {
+            $this->mfaStore->remove($key);
+            $this->audit($req, 'mfa.disable', ['account' => $key]);
+            View::flash('success', $this->t->t('mfa_disabled'));
+        } else {
+            $_SESSION['pdocu_recovery_codes'] = $this->mfaStore->regenerateRecovery($key);
+            $this->audit($req, 'mfa.recovery_new', ['account' => $key]);
+        }
+        return $this->redirect($res, '/account');
     }
 
     /** GET /account */
@@ -171,8 +392,26 @@ final class AuthController extends BaseController
             'my_theme' => $this->prefs->get($user, 'theme'),
             'my_scheme' => $this->myScheme($req, $user),
             'my_lang' => $this->prefs->get($user, 'lang'),
+            'mfa' => $this->mfaVars($user),
             'no_site' => true,
         ], $status);
+    }
+
+    /** MFA section of "My account" (null = not applicable: Windows sign-in, MFA off) */
+    private function mfaVars(\Pdocu\Auth\User $user): ?array
+    {
+        $key = $this->mfa->keyOf($user);
+        if ($key === null || !$this->mfa->enabled()) {
+            return null;
+        }
+        $codes = $_SESSION['pdocu_recovery_codes'] ?? null;
+        unset($_SESSION['pdocu_recovery_codes']);           // shown once
+        return [
+            'enrolled' => $this->mfaStore->isEnrolled($key),
+            'required' => $this->mfa->requiredFor($user),
+            'recovery_left' => $this->mfaStore->recoveryLeft($key),
+            'new_codes' => is_array($codes) ? $codes : null,
+        ];
     }
 
     /** saved choice, else what this browser uses today */

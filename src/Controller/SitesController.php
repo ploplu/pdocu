@@ -4,7 +4,6 @@ declare(strict_types=1);
 namespace Pdocu\Controller;
 
 use Pdocu\Auth\Role;
-use Pdocu\Auth\RoleConfig;
 use Pdocu\Content\Descriptor;
 use Pdocu\Content\FolderMeta;
 use Pdocu\Content\InvalidPathException;
@@ -19,7 +18,7 @@ use Pdocu\Site\SiteRegistry;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 
-/** Site overview (/sites) and site management (/admin/sites, global admins only). */
+/** Site overview (/sites) and site management (/admin/sites, superadmins only). */
 final class SitesController extends BaseController
 {
     public function __construct(
@@ -43,7 +42,7 @@ final class SitesController extends BaseController
 
     private function guard(ServerRequestInterface $req): void
     {
-        if (!$this->user($req)->isGlobalAdmin()) {
+        if (!$this->user($req)->isSuperadmin()) {
             $this->deny($req, $this->t->t('err_admin_only'));
         }
     }
@@ -81,7 +80,7 @@ final class SitesController extends BaseController
     }
 
     /**
-     * Where this installation keeps its files (shown to global admins only).
+     * Where this installation keeps its files (shown to superadmins only).
      * @return list<array{label:string,path:string,exists:bool,writable:bool,kind:string}>
      */
     private function dataPaths(): array
@@ -148,6 +147,7 @@ final class SitesController extends BaseController
             'is_new' => $isNew,
             'is_default' => $this->registry()->defaultId() === $site->id,
             'roles' => Role::ALL,
+            'roles_url' => $this->ctx->urlFor($site, $req->getUri()->getHost()) . 'admin/site/roles',
             'layouts' => $this->layouts->all(),
             'themes' => $this->themes->all(),
             'error' => $error,
@@ -181,13 +181,14 @@ final class SitesController extends BaseController
 
         $site = new Site($id);
         $site->dir = $existing?->dir;               // storage location never changes via UI
+        // set in Admin → Site settings
+        $site->pdfExport = $existing?->pdfExport ?? true;
+        $site->historyRole = $existing?->historyRole ?? '';
         $site->title = $this->str($b, 'title') ?: $id;
         $site->description = mb_substr($this->str($b, 'description'), 0, 1000);
         $site->order = (int)$this->str($b, 'order', '100');
         $lang = $this->str($b, 'lang');
         $site->lang = preg_match('/^[a-z]{2}$/', $lang) ? $lang : '';
-        $site->readRole = Role::isValid($this->str($b, 'read')) ? $this->str($b, 'read') : Role::PUBLIC;
-        $site->editRole = Role::isValid($this->str($b, 'edit')) ? $this->str($b, 'edit') : Role::EDITOR;
         $layout = $this->str($b, 'pdf_layout');
         $site->pdfLayout = $this->layouts->get($layout) !== null ? $layout : '';
         $theme = $this->str($b, 'theme');
@@ -204,24 +205,14 @@ final class SitesController extends BaseController
             }
         }
 
-        $rc = new RoleConfig();
-        $rc->default = Role::isValid($this->str($b, 'role_default')) ? $this->str($b, 'role_default') : '';
-        $rc->anonymous = Role::isValid($this->str($b, 'role_anonymous')) ? $this->str($b, 'role_anonymous') : '';
-        foreach ((array)($b['user_name'] ?? []) as $i => $name) {
-            $name = mb_strtolower(trim((string)$name));
-            $role = (string)(($b['user_role'] ?? [])[$i] ?? '');
-            if ($name !== '' && Role::isValid($role)) {
-                $rc->users[$name] = $role;
-            }
+        // access and role mapping: Admin → Roles & access of the site (its admins)
+        if ($existing !== null) {
+            $site->roles = $existing->roles;
+            $site->readRole = $existing->readRole;
+            $site->editRole = $existing->editRole;
+        } else {
+            $site->readRole = Role::isValid($this->str($b, 'read')) ? $this->str($b, 'read') : Role::PUBLIC;
         }
-        foreach ((array)($b['group_name'] ?? []) as $i => $name) {
-            $name = trim((string)$name);
-            $role = (string)(($b['group_role'] ?? [])[$i] ?? '');
-            if ($name !== '' && Role::isValid($role)) {
-                $rc->groups[$name] = $role;
-            }
-        }
-        $site->roles = $rc;
 
         $wasImplicit = $this->registry()->isImplicit();
         $this->registry()->put($site);

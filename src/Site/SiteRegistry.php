@@ -76,6 +76,8 @@ final class SiteRegistry
             $s->pdfLayout = PathGuard::isValid($layout) && !str_contains($layout, '/') ? $layout : '';
             $theme = trim($el->getAttribute('theme'));
             $s->theme = \Pdocu\Theme\ThemeRegistry::validId($theme) ? $theme : '';
+            $s->pdfExport = strtolower($el->getAttribute('pdf-export')) !== 'off';
+            $s->historyRole = Role::isValid($el->getAttribute('history')) ? $el->getAttribute('history') : '';
             if (Role::isValid($el->getAttribute('read'))) {
                 $s->readRole = $el->getAttribute('read');
             }
@@ -267,6 +269,12 @@ final class SiteRegistry
             }
             if ($s->theme !== '') {
                 $e->setAttribute('theme', $s->theme);
+            }
+            if (!$s->pdfExport) {
+                $e->setAttribute('pdf-export', 'off');
+            }
+            if ($s->historyRole !== '') {
+                $e->setAttribute('history', $s->historyRole);
             }
             if ($s->readRole !== Role::PUBLIC) {
                 $e->setAttribute('read', $s->readRole);

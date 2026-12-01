@@ -30,6 +30,10 @@ final class Site
     public string $pdfLayout = '';
     /** theme id ('' = global theme from Admin → Settings) */
     public string $theme = '';
+    /** PDF export offered on this site */
+    public bool $pdfExport = true;
+    /** minimum role to see the page history ('' = everyone who can read the page) */
+    public string $historyRole = '';
 
     public function __construct(public readonly string $id)
     {
@@ -47,6 +51,12 @@ final class Site
     {
         $rel = $this->dir ?? 'sites/' . $this->id;
         return rtrim($dataRoot, '/\\') . ($rel === '' ? '' : '/' . trim($rel, '/\\'));
+    }
+
+    /** May this role see page histories (revisions, differences, restore)? */
+    public function historyVisibleTo(string $role): bool
+    {
+        return $this->historyRole === '' || Role::atLeast($role, $this->historyRole);
     }
 
     public function hasRoleMappings(): bool

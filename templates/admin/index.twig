@@ -11,7 +11,7 @@
             <tr><th>{{ t('normalized_user') }}</th><td><code>{{ server_user.normalized ?: '—' }}</code></td></tr>
             <tr><th>{{ t('source') }}</th><td>{{ server_user.source }}</td></tr>
             <tr><th>{{ t('role') }}</th><td><span class="role-badge role-{{ server_user.role }}">{{ t('role_' ~ server_user.role) }}</span>
-                {% if is_global_admin %} <span class="badge">{{ t('global_admin') }}</span>{% endif %}</td></tr>
+                {% if is_superadmin %} <span class="badge">{{ t('role_superadmin') }}</span>{% endif %}</td></tr>
             <tr><th>LDAP</th><td>{{ server_user.ldap_enabled ? t('enabled') : t('disabled') }}{{ server_user.ldap_ext ? '' : ' (ext-ldap ' ~ t('missing') ~ ')' }}</td></tr>
             <tr><th>PHP</th><td>{{ php_version }} · {{ server_software }}</td></tr>
         </table>

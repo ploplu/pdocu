@@ -46,6 +46,35 @@
         </div>
     {% endif %}
 
+    {% if mfa %}
+        {# second factor for the sign-in form (local accounts and AD sign-in) #}
+        <div class="card" style="max-width:640px" id="mfa">
+            <div class="card-head"><h3>{{ icon('lock') }} {{ t('mfa_title') }}</h3>
+                {% if mfa.enrolled %}<span class="badge badge-ok">{{ t('enabled') }}</span>{% else %}<span class="badge">{{ t('disabled') }}</span>{% endif %}</div>
+            <div class="card-body">
+                {% if mfa.new_codes %}
+                    <div class="flash flash-warning">{{ icon('alert') }}<div><strong>{{ t('mfa_codes_title') }}</strong><br>{{ t('mfa_codes_text') }}</div></div>
+                    <div class="recovery-codes">{% for c in mfa.new_codes %}<code>{{ c }}</code>{% endfor %}</div>
+                {% endif %}
+                {% if not mfa.enrolled %}
+                    <p>{{ mfa.required ? t('mfa_required_text') : t('mfa_optional_text') }}</p>
+                    <a class="btn primary" href="{{ root_url('account/mfa') }}">{{ icon('lock') }} {{ t('mfa_setup') }}</a>
+                {% else %}
+                    <p>{{ t('mfa_on_text', {'n': mfa.recovery_left}) }}</p>
+                    <form method="post" class="inline-form" action="{{ root_url('account/mfa/recovery') }}">
+                        <input type="hidden" name="_csrf" value="{{ csrf }}">
+                        <input type="text" name="code" required maxlength="7" inputmode="numeric" autocomplete="one-time-code" placeholder="{{ t('mfa_code') }}" style="max-width:150px">
+                        <button class="btn" type="submit" formaction="{{ root_url('account/mfa/recovery') }}">{{ icon('refresh') }} {{ t('mfa_new_codes') }}</button>
+                        {% if not mfa.required %}
+                            <button class="btn" type="submit" formaction="{{ root_url('account/mfa/disable') }}">{{ icon('x') }} {{ t('mfa_turn_off') }}</button>
+                        {% endif %}
+                    </form>
+                    <p class="hint">{{ mfa.required ? t('mfa_required_hint') : t('mfa_manage_hint') }}</p>
+                {% endif %}
+            </div>
+        </div>
+    {% endif %}
+
     {% if not (account and account.mustChange) %}
         <form method="post" action="{{ root_url('account/preferences') }}">
             <input type="hidden" name="_csrf" value="{{ csrf }}">

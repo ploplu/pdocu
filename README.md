@@ -53,8 +53,8 @@ accounts with a sign-in form are available too.
 git clone https://github.com/ploplu/pdocu.git
 cd pdocu
 composer install --no-dev --optimize-autoloader
-cp config/roles.example.xml config/roles.xml        # add yourself as admin
-php bin/pdocu.php user:add admin --role=admin      # or use web-server / Windows authentication
+cp config/roles.example.xml config/roles.xml        # add yourself as superadmin
+php bin/pdocu.php user:add admin --superadmin      # or use web-server / Windows authentication
 php bin/pdocu.php check                            # PHP version, extensions, write access
 ```
 

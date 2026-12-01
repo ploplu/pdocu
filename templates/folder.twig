@@ -11,7 +11,7 @@
             {% if can_edit %}
                 <a class="btn primary" href="{{ url('edit/' ~ path) }}">{{ icon('edit') }} {{ index ? t('edit') : t('add_intro') }}</a>
             {% endif %}
-            {% if index %}<a class="btn" href="{{ url('history/' ~ path) }}">{{ icon('clock') }} {{ t('history') }}</a>{% endif %}
+            {% if index and can_history %}<a class="btn" href="{{ url('history/' ~ path) }}">{{ icon('clock') }} {{ t('history') }}</a>{% endif %}
             {% include '_export_menu.twig' with {'is_folder': true} %}
             {% if can_delete %}
                 <form method="post" action="{{ url('delete/' ~ path) }}" class="inline" data-confirm="{{ t('confirm_delete') }}">

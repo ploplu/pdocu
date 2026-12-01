@@ -43,7 +43,7 @@ final class SetupTest extends TestCase
     {
         return $over + ['app_name' => 'Acme Docs', 'site_title' => 'Handbook', 'read' => 'reader', 'lang' => 'de',
             'username' => 'Admin', 'display_name' => 'Pat Admin', 'password' => 'Very-Secret-42', 'password2' => 'Very-Secret-42',
-            'token' => '', 'web_updates' => '1'];
+            'web_updates' => '1'];
     }
 
     public function testNeededOnlyForFreshInstallations(): void
@@ -86,7 +86,7 @@ final class SetupTest extends TestCase
         self::assertSame('Acme Docs', $cfg['app_name']);
         self::assertSame('de', $cfg['default_lang']);
         self::assertTrue($cfg['updater']['web']);
-        self::assertNull($cfg['updater']['token']);
+        self::assertArrayNotHasKey('token', $cfg['updater'], 'public repository: no token');
         self::assertFileExists($this->root . '/config/roles.xml');
 
         $sites = new SiteRegistry($this->root . '/config/sites.xml');
@@ -98,34 +98,22 @@ final class SetupTest extends TestCase
         $store = new LocalUserStore($this->root . '/data/auth/users.json');
         $admin = $store->verify('admin', 'Very-Secret-42');
         self::assertNotNull($admin);
-        self::assertSame(Role::ADMIN, $admin->role);
+        self::assertSame(Role::SUPERADMIN, $admin->role);
         self::assertSame('Pat Admin', $admin->displayName);
     }
 
     public function testValidation(): void
     {
         $s = $this->wizard();
-        $r = $s->install($this->input(['app_name' => ' ', 'username' => 'x', 'password' => 'short', 'token' => 'nope!']));
+        $r = $s->install($this->input(['app_name' => ' ', 'username' => 'x', 'password' => 'short']));
         self::assertSame(['setup_err_required'], $r['errors']['app_name']);
         self::assertSame(['setup_err_username'], $r['errors']['username']);
         self::assertContains('pw_too_short', $r['errors']['password']);
-        self::assertSame(['setup_err_token'], $r['errors']['token']);
         self::assertTrue($s->needed(), 'nothing written');
         self::assertFileDoesNotExist($this->root . '/config/config.local.php');
 
         $r = $s->install($this->input(['password2' => 'Other-Secret-42']));
         self::assertSame(['setup_err_mismatch'], $r['errors']['password2']);
-    }
-
-    public function testPrefillFromInstaller(): void
-    {
-        $s = $this->wizard();
-        mkdir($this->root . '/data', 0777, true);
-        file_put_contents($this->root . '/data/setup-prefill.json', json_encode(['token' => 'github_pat_ABCDEFGHIJKLMNOPQRSTU', 'evil' => 1]));
-        self::assertSame(['token' => 'github_pat_ABCDEFGHIJKLMNOPQRSTU'], $s->prefill());
-        $s->install($this->input(['token' => 'github_pat_ABCDEFGHIJKLMNOPQRSTU']));
-        self::assertSame('github_pat_ABCDEFGHIJKLMNOPQRSTU', (require $this->root . '/config/config.local.php')['updater']['token']);
-        self::assertFileDoesNotExist($this->root . '/data/setup-prefill.json');
     }
 
     public function testBasePathInSubFolder(): void

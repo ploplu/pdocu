@@ -16,7 +16,7 @@ final class User
         public readonly string $source = 'none',
         /** role on the active site */
         public string $role = Role::PUBLIC,
-        /** role without any site mapping (decides who manages sites and roles.xml) */
+        /** role outside of any site: "superadmin" for those who manage the whole installation */
         public string $globalRole = Role::PUBLIC,
         /** local accounts: role assigned in the account itself */
         public ?string $localRole = null,
@@ -43,9 +43,10 @@ final class User
         return $this->displayName !== '' ? $this->displayName : $this->name;
     }
 
-    public function isGlobalAdmin(): bool
+    /** Manages the whole installation (sites, accounts, sign-in, updates) and is admin on every site. */
+    public function isSuperadmin(): bool
     {
-        return $this->globalRole === Role::ADMIN;
+        return $this->globalRole === Role::SUPERADMIN;
     }
 
     public static function anonymous(): self

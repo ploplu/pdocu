@@ -1,0 +1,47 @@
+{% extends 'layout.twig' %}
+{% block title %}{{ t('site_roles') }}{% endblock %}
+{% block content %}
+    {% import 'admin/_role_macros.twig' as m %}
+    <h1>{{ t('admin') }}</h1>
+    {% include 'admin/_nav.twig' with {'active': 'site_roles'} %}
+
+    <form method="post" action="{{ url('admin/site/roles') }}">
+        <input type="hidden" name="_csrf" value="{{ csrf }}">
+
+        <div class="card">
+            <div class="card-head"><h3>{{ icon('shield') }} {{ t('access') }}</h3></div>
+            <div class="card-body">
+                <div class="form-grid">
+                    <label>{{ t('min_read_role') }} {{ m.role_select('read', roles, s.readRole, false) }}</label>
+                    <label>{{ t('min_edit_role') }} {{ m.role_select('edit', roles|filter(r => r != 'public'), s.editRole, false) }}</label>
+                    <label>{{ t('default_role') }} {{ m.role_select('role_default', roles, s.roles.default, true, t('role_' ~ global.default)) }}</label>
+                    <label>{{ t('anonymous_role') }} {{ m.role_select('role_anonymous', roles, s.roles.anonymous, true, t('role_' ~ global.anonymous)) }}</label>
+                </div>
+                <p class="hint">{{ t('site_access_hint') }}</p>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-head"><h3>{{ icon('users') }} {{ t('role_mapping') }}</h3></div>
+            <div class="card-body">
+                <p class="hint">{{ t('site_roles_help') }}</p>
+                {{ m.mapping_tables(s.roles, roles) }}
+            </div>
+        </div>
+
+        <div class="save-bar"><button class="btn primary" type="submit">{{ icon('save') }} {{ t('save') }}</button></div>
+    </form>
+
+    <div class="card">
+        <div class="card-head"><h3>{{ icon('key') }} {{ t('superadmins') }}</h3></div>
+        <div class="card-body">
+            <p class="hint">{{ t('superadmins_site_hint') }}{% if is_superadmin %} <a href="{{ root_url('admin/superadmins') }}">{{ t('superadmins') }}</a>{% endif %}</p>
+            {% if global.superUsers or global.superGroups %}
+                <p>{% for n in global.superUsers %}<code>{{ n }}</code> {% endfor %}{% for g in global.superGroups %}<span class="badge">{{ icon('users') }} {{ g }}</span> {% endfor %}</p>
+            {% endif %}
+            {% if global.users or global.groups %}
+                <div class="flash flash-warning">{{ icon('alert') }}<div>{{ t('legacy_roles_site_hint', {'count': global.users|length + global.groups|length}) }}</div></div>
+            {% endif %}
+        </div>
+    </div>
+{% endblock %}

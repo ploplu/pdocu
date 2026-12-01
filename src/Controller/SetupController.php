@@ -89,7 +89,7 @@ final class SetupController extends BaseController
             'code_file' => $data . '/setup-code.txt',
             'error' => $error,
             'errors' => $errors,
-            'v' => $values + $this->setup->prefill() + ['read' => 'reader', 'lang' => (string)($this->config['default_lang'] ?? 'en'),
+            'v' => $values + ['read' => 'reader', 'lang' => (string)($this->config['default_lang'] ?? 'en'),
                     'web_updates' => $this->setup->programWritable() ? '1' : ''],
             'min_pw' => (int)($this->config['local_users']['min_password_length'] ?? 10),
             'languages' => (array)($this->config['languages'] ?? ['en']),

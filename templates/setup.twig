@@ -94,10 +94,6 @@
             <div class="card">
                 <div class="card-head"><h3>{{ icon('download') }} {{ t('update') }}</h3></div>
                 <div class="card-body setup-grid">
-                    <label class="setup-wide">{{ t('setup_token') }}
-                        <input type="password" name="token" maxlength="255" autocomplete="off" value="{{ v.token ?? '' }}" placeholder="github_pat_…">
-                        <small class="muted">{{ t('setup_token_hint') }}</small>
-                        {{ _self.err(errors, 'token', min_pw) }}</label>
                     <label class="check setup-wide"><input type="checkbox" name="web_updates" value="1" {{ v.web_updates ? 'checked' }}>
                         {{ t('setup_web_updates') }}</label>
                     {% if not program_writable %}<p class="hint setup-wide">{{ t('setup_web_updates_no') }}</p>{% endif %}

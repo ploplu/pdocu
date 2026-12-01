@@ -1,0 +1,88 @@
+{% extends 'layout.twig' %}
+{% block title %}{{ t('superadmins') }}{% endblock %}
+{% block content %}
+    {% import 'admin/_role_macros.twig' as m %}
+    <h1>{{ t('admin') }}</h1>
+    {% include 'admin/_nav.twig' with {'active': 'superadmins'} %}
+    <p class="hint">{{ t('superadmins_help') }}</p>
+
+    {% set pending = legacy.users + legacy.groups + legacy.local %}
+    {% if pending > 0 %}
+        <div class="card">
+            <div class="card-head"><h3>{{ icon('alert') }} {{ t('legacy_roles') }}</h3></div>
+            <div class="card-body">
+                <p>{{ t('legacy_roles_help', {'count': pending}) }}</p>
+                <ul>
+                    {% for name, role in rc.users %}<li><code>{{ name }}</code> → {{ t('role_' ~ role) }}</li>{% endfor %}
+                    {% for name, role in rc.groups %}<li>{{ icon('users') }} <code>{{ name }}</code> → {{ t('role_' ~ role) }}</li>{% endfor %}
+                    {% for a in legacy_local %}<li>{{ icon('user') }} <code>{{ a.username }}</code> ({{ t('local_users') }}) → {{ t('role_' ~ a.role) }}</li>{% endfor %}
+                </ul>
+                <form method="post" action="{{ root_url('admin/superadmins/migrate') }}" data-confirm="{{ t('legacy_roles_confirm') }}">
+                    <input type="hidden" name="_csrf" value="{{ csrf }}">
+                    <button class="btn primary" type="submit">{{ icon('layers') }} {{ t('legacy_roles_move') }}</button>
+                </form>
+            </div>
+        </div>
+    {% endif %}
+
+    <form method="post" action="{{ root_url('admin/superadmins') }}">
+        <input type="hidden" name="_csrf" value="{{ csrf }}">
+        <div class="card">
+            <div class="card-head"><h3>{{ icon('key') }} {{ t('superadmins') }}</h3></div>
+            <div class="card-body">
+                <h3>{{ icon('user') }} {{ t('users') }}</h3>
+                <p class="hint">{{ t('superadmins_users_hint') }}</p>
+                <div class="table-wrap">
+                <table class="table" data-repeat>
+                    <thead><tr><th>{{ t('username') }}</th><th style="width:60px"></th></tr></thead>
+                    <tbody>
+                    {% for name in rc.superUsers %}
+                        <tr><td><input type="text" name="super_user[]" value="{{ name }}" maxlength="100" spellcheck="false"></td>
+                            <td><button type="button" class="btn small ghost" data-remove-row title="{{ t('remove') }}">{{ icon('x') }}</button></td></tr>
+                    {% endfor %}
+                    <tr><td><input type="text" name="super_user[]" placeholder="jdoe" maxlength="100" spellcheck="false"></td>
+                        <td><button type="button" class="btn small ghost" data-remove-row title="{{ t('remove') }}">{{ icon('x') }}</button></td></tr>
+                    </tbody>
+                </table>
+                </div>
+                <button type="button" class="btn small" data-add-row>{{ icon('plus') }} {{ t('add_row') }}</button>
+
+                <h3 style="margin-top:24px">{{ icon('users') }} {{ t('groups') }}</h3>
+                <p class="hint">{{ t('groups_help') }}</p>
+                <div class="table-wrap">
+                <table class="table" data-repeat>
+                    <thead><tr><th>{{ t('group') }}</th><th style="width:60px"></th></tr></thead>
+                    <tbody>
+                    {% for name in rc.superGroups %}
+                        <tr><td><input type="text" name="super_group[]" value="{{ name }}" maxlength="500" spellcheck="false"></td>
+                            <td><button type="button" class="btn small ghost" data-remove-row title="{{ t('remove') }}">{{ icon('x') }}</button></td></tr>
+                    {% endfor %}
+                    <tr><td><input type="text" name="super_group[]" placeholder="Docs-Admins" maxlength="500" spellcheck="false"></td>
+                        <td><button type="button" class="btn small ghost" data-remove-row title="{{ t('remove') }}">{{ icon('x') }}</button></td></tr>
+                    </tbody>
+                </table>
+                </div>
+                <button type="button" class="btn small" data-add-row>{{ icon('plus') }} {{ t('add_row') }}</button>
+
+                <h3 style="margin-top:24px">{{ icon('user') }} {{ t('local_accounts') }}</h3>
+                {% if local_supers %}
+                    <p>{% for a in local_supers %}<code>{{ a.username }}</code>{% if not a.active %} <span class="muted">({{ t('disabled') }})</span>{% endif %} {% endfor %}</p>
+                {% else %}<p class="muted">{{ t('none') }}</p>{% endif %}
+                <p class="hint">{{ t('superadmins_local_hint') }} <a href="{{ root_url('admin/users') }}">{{ t('local_users') }}</a></p>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-head"><h3>{{ icon('layers') }} {{ t('site_role_defaults') }}</h3></div>
+            <div class="card-body">
+                <div class="form-grid">
+                    <label>{{ t('default_role') }} {{ m.role_select('default', roles|filter(r => r != 'admin'), rc.default, false) }}</label>
+                    <label>{{ t('anonymous_role') }} {{ m.role_select('anonymous', roles|filter(r => r != 'admin'), rc.anonymous, false) }}</label>
+                </div>
+                <p class="hint">{{ t('site_role_defaults_hint') }}</p>
+            </div>
+        </div>
+
+        <div class="save-bar"><button class="btn primary" type="submit">{{ icon('save') }} {{ t('save') }}</button></div>
+    </form>
+{% endblock %}

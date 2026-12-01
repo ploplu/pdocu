@@ -1,13 +1,24 @@
-{# expects: active #}
-<nav class="admin-nav">
-    {% if site %}<a href="{{ url('admin') }}" class="{{ active == 'site' ? 'active' : '' }}">{{ icon('activity') }} {{ t('site_admin') }}{% if multi_site %}: {{ site.title() }}{% endif %}</a>
-        <a href="{{ url('admin/links') }}" class="{{ active == 'links' ? 'active' : '' }}">{{ icon('external') }} {{ t('guest_links') }}</a>{% endif %}
-    {% if is_global_admin %}
-        <a href="{{ root_url('admin/sites') }}" class="{{ active == 'sites' ? 'active' : '' }}">{{ icon('layers') }} {{ t('manage_sites') }}</a>
-        <a href="{{ root_url('admin/users') }}" class="{{ active == 'users' ? 'active' : '' }}">{{ icon('user') }} {{ t('local_users') }}</a>
-        <a href="{{ root_url('admin/roles') }}" class="{{ active == 'roles' ? 'active' : '' }}">{{ icon('users') }} {{ t('role_mapping') }}</a>
-        <a href="{{ root_url('admin/pdf') }}" class="{{ active == 'pdf' ? 'active' : '' }}">{{ icon('printer') }} {{ t('pdf_layouts') }}</a>
-        <a href="{{ root_url('admin/settings') }}" class="{{ active == 'settings' ? 'active' : '' }}">{{ icon('settings') }} {{ t('settings') }}</a>
-        <a href="{{ root_url('admin/update') }}" class="{{ active == 'update' ? 'active' : '' }}">{{ icon('download') }} {{ t('update') }}</a>
+{# expects: active. Two groups: the current site (its admins) and the whole installation (superadmins). #}
+<nav class="admin-nav" aria-label="{{ t('admin') }}">
+    {% if admin_site and is_admin %}
+        <div class="admin-nav-group">
+            <span class="admin-nav-label">{{ icon('book') }} {{ multi_site ? t('admin_this_site', {'site': admin_site.title()}) : t('admin_site') }}</span>
+            <a href="{{ url('admin') }}" class="{{ active == 'site' ? 'active' : '' }}">{{ icon('activity') }} {{ t('admin_overview') }}</a>
+            <a href="{{ url('admin/site') }}" class="{{ active == 'site_settings' ? 'active' : '' }}">{{ icon('settings') }} {{ t('site_settings') }}</a>
+            <a href="{{ url('admin/site/roles') }}" class="{{ active == 'site_roles' ? 'active' : '' }}">{{ icon('users') }} {{ t('site_roles') }}</a>
+            <a href="{{ url('admin/links') }}" class="{{ active == 'links' ? 'active' : '' }}">{{ icon('external') }} {{ t('guest_links') }}</a>
+        </div>
+    {% endif %}
+    {% if is_superadmin %}
+        <div class="admin-nav-group">
+            <span class="admin-nav-label">{{ icon('globe') }} {{ t('admin_general') }}</span>
+            <a href="{{ root_url('admin/sites') }}" class="{{ active == 'sites' ? 'active' : '' }}">{{ icon('layers') }} {{ t('manage_sites') }}</a>
+            <a href="{{ root_url('admin/users') }}" class="{{ active == 'users' ? 'active' : '' }}">{{ icon('user') }} {{ t('local_users') }}</a>
+            <a href="{{ root_url('admin/superadmins') }}" class="{{ active == 'superadmins' ? 'active' : '' }}">{{ icon('key') }} {{ t('superadmins') }}</a>
+            <a href="{{ root_url('admin/security') }}" class="{{ active == 'security' ? 'active' : '' }}">{{ icon('shield') }} {{ t('signin_security') }}</a>
+            <a href="{{ root_url('admin/settings') }}" class="{{ active == 'settings' ? 'active' : '' }}">{{ icon('palette') }} {{ t('appearance') }}</a>
+            <a href="{{ root_url('admin/pdf') }}" class="{{ active == 'pdf' ? 'active' : '' }}">{{ icon('printer') }} {{ t('pdf_layouts') }}</a>
+            <a href="{{ root_url('admin/update') }}" class="{{ active == 'update' ? 'active' : '' }}">{{ icon('download') }} {{ t('update') }}</a>
+        </div>
     {% endif %}
 </nav>

@@ -42,6 +42,11 @@ final class HistoryController extends BaseController
             $path = PathGuard::join($path, PageRepository::INDEX);
         }
         $user = $this->user($req);
+        // Admin → Site settings can limit the history to editors or admins
+        $site = $req->getAttribute('site');
+        if ($site instanceof \Pdocu\Site\Site && !$site->historyVisibleTo($user->role)) {
+            $this->deny($req, $this->t->t('err_history_hidden'));
+        }
         // Deleted pages: history readable by admins only.
         $ok = $this->repo->pageExists($path) ? $this->acl->canRead($user, $path) : $this->acl->isAdmin($user);
         if (!$ok) {

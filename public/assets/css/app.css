@@ -332,7 +332,10 @@ table.diff tr.skip td { background: var(--bg-subtle); color: var(--muted); text-
 .hero p { color: var(--muted); font-size: 1.05rem; margin: 0; }
 
 /* --- admin ---------------------------------------------------------------- */
-.admin-nav { display: flex; gap: 4px; flex-wrap: wrap; margin: 0 0 22px; padding-bottom: 0; border-bottom: 1px solid var(--border); }
+.admin-nav { display: flex; flex-direction: column; gap: 14px; margin: 0 0 22px; }
+.admin-nav-group { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; border-bottom: 1px solid var(--border); }
+.admin-nav-label { display: flex; flex-basis: 100%; align-items: center; gap: 6px; padding: 0 0 2px; font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.admin-nav-label svg { width: 14px; height: 14px; }
 .admin-nav a { display: inline-flex; align-items: center; gap: 7px; padding: 9px 12px; color: var(--muted); font-weight: 500; font-size: .9rem; border-bottom: 2px solid transparent; margin-bottom: -1px; }
 .admin-nav a:hover { color: var(--fg); text-decoration: none; }
 .admin-nav a.active { color: var(--accent); border-bottom-color: var(--accent); }
@@ -499,3 +502,23 @@ a.app-version:hover { color: var(--accent); text-decoration: underline; }
 @media (max-width: 640px) { .setup-grid { grid-template-columns: 1fr; } }
 .setup-code-file { font-size: 1rem; }
 .setup-grid > label.check { display: flex; align-items: center; gap: 8px; font-weight: 500; }
+
+/* --- security page / MFA ---------------------------------------------------- */
+.check-list { list-style: none; margin: 0; padding: 6px 18px 12px; }
+.check-list li { display: grid; grid-template-columns: 20px 1fr; gap: 10px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--border); font-size: .9rem; }
+.check-list li:last-child { border-bottom: 0; }
+.check-list li svg { width: 16px; height: 16px; align-self: center; }
+.check-list li.ok svg { color: #1a7f45; }
+.check-list li.warn svg { color: #b45309; }
+.check-list li.info svg { color: var(--muted); }
+.card-body .check-list { padding: 8px 0 0; }
+.card-body .check-list li { grid-template-columns: 20px 1fr; }
+.inline-form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.inline-form input[type=text] { max-width: 260px; }
+.mfa-box { max-width: 520px; margin: 4vh auto; }
+.mfa-qr { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; margin: 6px 0 14px; }
+.mfa-qr img { width: 180px; height: 180px; background: #fff; padding: 6px; border-radius: 8px; border: 1px solid var(--border); }
+.mfa-secret { font-family: var(--mono, ui-monospace, monospace); font-size: .95rem; letter-spacing: .04em; word-break: break-all; }
+.mfa-code { font-size: 1.4rem; letter-spacing: .3em; text-align: center; max-width: 220px; font-variant-numeric: tabular-nums; }
+.recovery-codes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 18px; font-family: var(--mono, ui-monospace, monospace); font-size: 1rem; margin: 10px 0; padding: 12px 16px; background: var(--bg-muted); border-radius: var(--radius); }
+.check-list .check-label { font-weight: 600; }

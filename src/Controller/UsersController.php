@@ -13,7 +13,7 @@ use Pdocu\Site\SiteContext;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 
-/** Admin → Users: manage local accounts (global admins only). */
+/** Admin → Users: manage local accounts (superadmins only). */
 final class UsersController extends BaseController
 {
     public function __construct(
@@ -29,8 +29,8 @@ final class UsersController extends BaseController
 
     private function guard(ServerRequestInterface $req): void
     {
-        if (!$this->user($req)->isGlobalAdmin()) {
-            $this->deny($req, $this->t->t('err_global_admin_only'));
+        if (!$this->user($req)->isSuperadmin()) {
+            $this->deny($req, $this->t->t('err_superadmin_only'));
         }
     }
 
@@ -61,7 +61,6 @@ final class UsersController extends BaseController
         return $this->view->render($req, $res, 'admin/user_edit.twig', [
             'a' => $account ?? new LocalUser(''),
             'is_new' => $isNew,
-            'roles' => Role::ALL,
             'errors' => $errors,
             'min_length' => (int)($this->config['local_users']['min_password_length'] ?? 10),
             'is_self' => $account !== null && $account->username === $this->user($req)->name && $this->user($req)->isLocal(),
@@ -87,7 +86,8 @@ final class UsersController extends BaseController
             $this->notFound($req);
         }
         // Names that are already mapped for directory users would inherit those mappings.
-        if ($isNew && isset(RoleConfig::load((string)$this->config['roles_file'])->users[$name])) {
+        $rc = RoleConfig::load((string)$this->config['roles_file']);
+        if ($isNew && (isset($rc->users[$name]) || in_array($name, $rc->superUsers, true))) {
             $errors[] = 'err_user_mapped';
         }
 
@@ -102,7 +102,9 @@ final class UsersController extends BaseController
         $isSelf = $me->isLocal() && $me->name === $a->username;
         // an admin cannot lock themselves out by demoting / disabling their own account
         if (!$isSelf) {
-            $a->role = Role::isValid($role) && $role !== Role::PUBLIC ? $role : Role::READER;
+            // superadmin, or "" = roles per site; an older reader / editor role stays unless changed
+            $a->role = $role === Role::SUPERADMIN ? Role::SUPERADMIN
+                : ($role === 'legacy' && Role::isValid($a->role) ? $a->role : '');
             $a->active = $this->str($b, 'active') === '1';
         }
         $a->mustChange = $this->str($b, 'must_change') === '1';

@@ -68,7 +68,24 @@ final class App
             $config = array_replace_recursive($config, require $local);
         }
         // __DIR__ has backslashes on Windows: one spelling ("/") for every *_dir / *_file path
-        return \Pdocu\Util\Paths::normConfig($config);
+        $config = \Pdocu\Util\Paths::normConfig($config);
+        // Admin → Sign-in & security (config/security.json) goes on top
+        return \Pdocu\Settings\SecuritySettings::apply($config, self::securityFile($root, $config), self::secrets($root, $config));
+    }
+
+    public static function securityFile(string $root, array $config): string
+    {
+        return (string)($config['security_file'] ?? $root . '/config/security.json');
+    }
+
+    /** Encryption of stored secrets; the key is kept in config/secret.key (fallback: data/). */
+    public static function secrets(string $root, array $config): \Pdocu\Util\Secrets
+    {
+        return new \Pdocu\Util\Secrets(array_values(array_filter([
+            isset($config['secret_key_file']) ? (string)$config['secret_key_file'] : null,
+            $root . '/config/secret.key',
+            rtrim((string)$config['data_dir'], '/\\') . '/secret.key',
+        ])));
     }
 
     /** Detects the URL prefix when installed in a sub folder (e.g. IIS application "/docs"). */
@@ -180,7 +197,25 @@ final class App
                 (int)($config['local_users']['max_attempts'] ?? 5), (int)($config['local_users']['lockout_seconds'] ?? 900)),
             AuthController::class => fn(C $c) => new AuthController($basePath, $c->get(UserResolver::class), $c->get(Translator::class),
                 $c->get(View::class), $c->get(LocalUserStore::class), $c->get(LoginThrottle::class), $config,
-                $c->get(UserPreferences::class), $c->get(ThemeRegistry::class), $c->get(Settings::class)),
+                $c->get(UserPreferences::class), $c->get(ThemeRegistry::class), $c->get(Settings::class),
+                $c->get(\Pdocu\Auth\Mfa::class), $c->get(\Pdocu\Auth\MfaStore::class),
+                \Pdocu\Auth\LdapAuthenticator::available() ? new \Pdocu\Auth\LdapAuthenticator((array)($config['ldap'] ?? [])) : null),
+            \Pdocu\Util\Secrets::class => fn() => self::secrets($root, $config),
+            \Pdocu\Auth\MfaStore::class => fn(C $c) => new \Pdocu\Auth\MfaStore($data . '/auth/mfa.json', $c->get(\Pdocu\Util\Secrets::class)),
+            \Pdocu\Auth\Mfa::class => fn(C $c) => new \Pdocu\Auth\Mfa($c->get(\Pdocu\Auth\MfaStore::class),
+                $c->get(RoleResolver::class), $c->get(SiteRegistry::class), $config),
+            \Pdocu\Settings\SecuritySettings::class => fn(C $c) => new \Pdocu\Settings\SecuritySettings(
+                self::securityFile($root, $config), $c->get(\Pdocu\Util\Secrets::class)),
+            \Pdocu\Controller\SecurityController::class => fn(C $c) => new \Pdocu\Controller\SecurityController(
+                $c->get(SiteContext::class), $c->get(View::class), $c->get(Translator::class),
+                $c->get(\Pdocu\Settings\SecuritySettings::class), $c->get(\Pdocu\Auth\MfaStore::class), $config, $root),
+            \Pdocu\Controller\SiteSettingsController::class => fn(C $c) => new \Pdocu\Controller\SiteSettingsController(
+                $c->get(SiteContext::class), $c->get(View::class), $c->get(Translator::class),
+                $c->get(PdfLayoutStore::class), $c->get(ThemeRegistry::class), (array)($config['languages'] ?? ['en']),
+                $c->get(RoleResolver::class)),
+            \Pdocu\Controller\SuperadminsController::class => fn(C $c) => new \Pdocu\Controller\SuperadminsController(
+                $c->get(SiteContext::class), $c->get(View::class), $c->get(Translator::class), $c->get(RoleResolver::class),
+                $c->get(\Pdocu\Auth\LocalUserStore::class), (string)$config['roles_file']),
             UserPreferences::class => fn() => new UserPreferences($data . '/auth/preferences.json'),
             \Pdocu\Setup\Setup::class => fn() => new \Pdocu\Setup\Setup($root, $config),
             \Pdocu\Controller\SetupController::class => fn(C $c) => new \Pdocu\Controller\SetupController($basePath,
@@ -260,6 +295,12 @@ final class App
 
         $app->get('/signin', [AuthController::class, 'signinForm']);
         $app->post('/signin', [AuthController::class, 'signin']);
+        $app->get('/signin/mfa', [AuthController::class, 'mfaForm']);
+        $app->post('/signin/mfa', [AuthController::class, 'mfaVerify']);
+        $app->get('/account/mfa', [AuthController::class, 'mfaSetup']);
+        $app->post('/account/mfa', [AuthController::class, 'mfaSetupConfirm']);
+        $app->post('/account/mfa/disable', [AuthController::class, 'mfaManage']);
+        $app->post('/account/mfa/recovery', [AuthController::class, 'mfaManage']);
         $app->get('/account', [AuthController::class, 'account']);
         $app->post('/account', [AuthController::class, 'saveAccount']);
         $app->post('/account/preferences', [AuthController::class, 'savePreferences']);
@@ -284,6 +325,17 @@ final class App
             $g->get('/users/edit', [UsersController::class, 'form']);
             $g->post('/users/save', [UsersController::class, 'save']);
             $g->post('/users/delete', [UsersController::class, 'delete']);
+            $g->get('/site', [\Pdocu\Controller\SiteSettingsController::class, 'form']);
+            $g->post('/site', [\Pdocu\Controller\SiteSettingsController::class, 'save']);
+            $g->get('/site/roles', [\Pdocu\Controller\SiteSettingsController::class, 'roles']);
+            $g->post('/site/roles', [\Pdocu\Controller\SiteSettingsController::class, 'saveRoles']);
+            $g->get('/superadmins', [\Pdocu\Controller\SuperadminsController::class, 'index']);
+            $g->post('/superadmins', [\Pdocu\Controller\SuperadminsController::class, 'save']);
+            $g->post('/superadmins/migrate', [\Pdocu\Controller\SuperadminsController::class, 'migrate']);
+            $g->get('/security', [\Pdocu\Controller\SecurityController::class, 'index']);
+            $g->post('/security', [\Pdocu\Controller\SecurityController::class, 'save']);
+            $g->post('/security/ad-test', [\Pdocu\Controller\SecurityController::class, 'adTest']);
+            $g->post('/security/mfa-reset', [\Pdocu\Controller\SecurityController::class, 'mfaReset']);
             $g->get('/settings', [SettingsController::class, 'settings']);
             $g->post('/settings', [SettingsController::class, 'saveSettings']);
             $g->get('/pdf', [SettingsController::class, 'layouts']);
@@ -300,8 +352,6 @@ final class App
             $g->post('/links/revoke', [\Pdocu\Controller\MagicLinkController::class, 'revoke']);
             $g->post('/links/delete', [\Pdocu\Controller\MagicLinkController::class, 'delete']);
             $g->get('', [AdminController::class, 'index']);
-            $g->get('/roles', [AdminController::class, 'roles']);
-            $g->post('/roles', [AdminController::class, 'saveRoles']);
             $g->post('/reindex', [AdminController::class, 'reindex']);
             $g->post('/unlock', [AdminController::class, 'unlock']);
         });

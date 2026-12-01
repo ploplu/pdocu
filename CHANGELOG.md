@@ -6,6 +6,49 @@ and version numbers follow [Semantic Versioning](https://semver.org/): 1.**2**.0
 
 ## [Unreleased]
 
+## [1.5.0] – 2026-12-01
+
+### Added
+- **Admin menu in two parts:** *This site* (overview, site settings, roles & access, guest links)
+  for site admins, and *General* (sites, users, superadmins, sign-in & security, appearance, PDF
+  layouts, update) for superadmins.
+- **Superadmin role:** manages the whole installation and is admin on every site. Granted in
+  `roles.xml` / Admin → Superadmins (directory users and groups) or on a local account.
+- **Roles per site** (Admin → Roles & access) for site admins: who may read and edit, the default
+  and anonymous roles, and which users and directory groups are reader, editor or admin.
+- `bin/pdocu.php user:superadmin <account> [--off]` and `roles:migrate`.
+- **Site settings** (Admin → Site settings) for site admins: name, description, language, theme,
+  **PDF export on/off** and **who may see the page history** (everyone who can read, signed-in
+  readers, editors, or admins only).
+- **Admin → Sign-in & security:**
+  - choose the sign-in methods: local accounts, **Active Directory with user name and password**
+    (LDAP, new), Windows / web server sign-in and guest links;
+  - the AD connection settings, with a connection test;
+  - password, lockout and session rules, and content protection;
+  - a protection overview (HTTPS, CSP/XSS, CSRF, cookies, MFA, debug, data folder …).
+- **Two-step verification (MFA)** with authenticator apps (TOTP) for local and AD sign-in:
+  - policy off / optional / required for administrators / required for everyone;
+  - QR code set-up and 10 single-use recovery codes;
+  - reset by admins or with `bin/pdocu.php mfa:reset`.
+- Secrets (MFA keys, AD service password) are stored encrypted with `config/secret.key`.
+
+### Security
+- Updated symfony/html-sanitizer (7.4.25) and twig/twig (3.31.1) for published advisories.
+
+### Changed
+- **Role mapping is per site.** `roles.xml` now lists the superadmins (plus the default roles for
+  sites without their own). On update:
+  - `admin` entries in `roles.xml` and local accounts with the role admin become superadmins;
+  - reader / editor entries in `roles.xml` and on local accounts keep applying to every site until
+    they are moved into the sites (Admin → Superadmins → *Move into every site*, or
+    `bin/pdocu.php roles:migrate`), which keeps access the same.
+- Local accounts are either superadmin or get their role per site. `user:add --role=…` is
+  replaced by `--superadmin`.
+- Admin → Sites no longer edits access roles; they moved to each site's Roles & access.
+- The Typemill import puts the imported users' roles into the site's role mapping.
+- The repository is public: the installer and the setup wizard no longer ask for a GitHub
+  token. `updater.token` still works for private forks or GitHub's rate limit.
+
 ## [1.4.0] – 2026-11-29
 
 ### Added
@@ -108,7 +151,8 @@ First version.
 - Typemill import: pages, images, attachments and users.
 - Runs on IIS, Apache and nginx. Paths use forward slashes on Windows and Linux.
 
-[Unreleased]: https://github.com/ploplu/pdocu/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/ploplu/pdocu/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/ploplu/pdocu/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/ploplu/pdocu/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/ploplu/pdocu/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/ploplu/pdocu/compare/v1.1.0...v1.2.0

@@ -73,7 +73,7 @@
         </details>
         {% if site and is_admin %}
             <a href="{{ url('admin') }}" title="{{ t('admin') }}">{{ icon('settings') }}<span class="user-name">{{ t('admin') }}</span></a>
-        {% elseif is_global_admin %}
+        {% elseif is_superadmin %}
             <a href="{{ root_url('admin/sites') }}" title="{{ t('admin') }}">{{ icon('settings') }}<span class="user-name">{{ t('admin') }}</span></a>
         {% endif %}
         {% if user.authenticated %}

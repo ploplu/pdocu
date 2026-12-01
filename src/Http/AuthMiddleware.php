@@ -51,6 +51,16 @@ final class AuthMiddleware implements MiddlewareInterface
                 }
             }
         }
+        // MFA made mandatory while this person was signed in without it: sign in again
+        if (empty($_SESSION['pdocu_mfa_ok']) && \Pdocu\Auth\Mfa::kindOf($user) !== null) {
+            $mfa = $this->c->get(\Pdocu\Auth\Mfa::class);
+            if (in_array($mfa->mode(), ['admins', 'all'], true) && $mfa->requiredFor($user)) {
+                unset($_SESSION['pdocu_local'], $_SESSION['pdocu_local_ver'], $_SESSION['pdocu_user'], $_SESSION['pdocu_auth']);
+                session_regenerate_id(true);
+                View::flash('info', $translator->t('mfa_signin_again'));
+                $user = \Pdocu\Auth\User::anonymous();
+            }
+        }
         // guest access through magic links: re-checked on every request (revoked / expired → gone)
         if (!empty($_SESSION['pdocu_grants']) && is_array($_SESSION['pdocu_grants'])) {
             $links = $this->c->get(\Pdocu\Auth\MagicLinkStore::class);

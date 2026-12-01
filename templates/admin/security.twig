@@ -1,0 +1,145 @@
+{% extends 'layout.twig' %}
+{% block title %}{{ t('signin_security') }}{% endblock %}
+{% block content %}
+    <h1>{{ t('admin') }}</h1>
+    {% include 'admin/_nav.twig' with {'active': 'security'} %}
+    {% if error %}<div class="flash flash-error" role="alert">{{ icon('alert') }}<div>{{ error }}</div></div>{% endif %}
+
+    <div class="card">
+        <div class="card-head"><h3>{{ icon('shield') }} {{ t('sec_checks') }}</h3></div>
+        <ul class="check-list">
+            {% for c in checks %}
+                <li class="{{ c.state }}">{{ icon(c.state == 'ok' ? 'check' : (c.state == 'warn' ? 'alert' : 'info')) }}
+                    <span><span class="check-label">{{ c.label }}:</span> <span class="muted">{{ c.detail }}</span></span></li>
+            {% endfor %}
+        </ul>
+    </div>
+
+    <form method="post" action="{{ root_url('admin/security') }}">
+        <input type="hidden" name="_csrf" value="{{ csrf }}">
+
+        <div class="card">
+            <div class="card-head"><h3>{{ icon('login') }} {{ t('sec_methods') }}</h3></div>
+            <div class="card-body">
+                <label class="check"><input type="checkbox" name="login_local" value="1" {{ v['login.local'] ? 'checked' }}> <strong>{{ t('sec_login_local') }}</strong></label>
+                <p class="hint">{{ t('sec_login_local_hint') }}</p>
+                <label class="check"><input type="checkbox" name="login_ad" value="1" {{ v['login.ad'] ? 'checked' }} {{ ldap_available ? '' : 'disabled' }}> <strong>{{ t('sec_login_ad') }}</strong></label>
+                <p class="hint">{{ t('sec_login_ad_hint') }}{% if not ldap_available %} <strong>{{ t('sec_no_ldap_ext') }}</strong>{% endif %}</p>
+                <label class="check"><input type="checkbox" name="login_windows" value="1" {{ v['login.windows'] ? 'checked' }}> <strong>{{ t('sec_login_windows') }}</strong></label>
+                <p class="hint">{{ t('sec_login_windows_hint') }}</p>
+                <label class="check"><input type="checkbox" name="login_guest_links" value="1" {{ v['login.guest_links'] ? 'checked' }}> <strong>{{ t('guest_links') }}</strong></label>
+                <p class="hint">{{ t('sec_guest_links_hint') }}</p>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-head"><h3>{{ icon('users') }} {{ t('sec_ad') }}</h3></div>
+            <div class="card-body form-grid">
+                <label class="wide">{{ t('sec_ad_uri') }}
+                    <input type="text" name="ad_uri" value="{{ v['ad.uri'] }}" maxlength="300" placeholder="ldaps://dc01.corp.example:636" spellcheck="false">
+                    <span class="hint">{{ t('sec_ad_uri_hint') }}</span></label>
+                <label class="check wide"><input type="checkbox" name="ad_start_tls" value="1" {{ v['ad.start_tls'] ? 'checked' }}> {{ t('sec_ad_start_tls') }}</label>
+                <label class="wide">{{ t('sec_ad_base_dn') }}
+                    <input type="text" name="ad_base_dn" value="{{ v['ad.base_dn'] }}" maxlength="500" placeholder="DC=corp,DC=example" spellcheck="false"></label>
+                <label>{{ t('sec_ad_bind_dn') }}
+                    <input type="text" name="ad_bind_dn" value="{{ v['ad.bind_dn'] }}" maxlength="500" placeholder="CN=svc-pdocu,OU=Service,DC=corp,DC=example" spellcheck="false">
+                    <span class="hint">{{ t('sec_ad_bind_dn_hint') }}</span></label>
+                <label>{{ t('sec_ad_bind_password') }}
+                    <input type="password" name="ad_bind_password" maxlength="500" autocomplete="new-password" placeholder="{{ bind_password_set ? '••••••••  (' ~ t('sec_keep') ~ ')' : '' }}">
+                    {% if bind_password_set %}<label class="check"><input type="checkbox" name="ad_bind_password_clear" value="1"> {{ t('sec_clear_password') }}</label>{% endif %}
+                    <span class="hint">{{ t('sec_ad_bind_password_hint') }}</span></label>
+                <label>{{ t('sec_ad_upn_suffix') }}
+                    <input type="text" name="ad_upn_suffix" value="{{ v['ad.upn_suffix'] }}" maxlength="200" placeholder="corp.example" spellcheck="false">
+                    <span class="hint">{{ t('sec_ad_upn_suffix_hint') }}</span></label>
+                <label>{{ t('sec_ad_user_filter') }}
+                    <input type="text" name="ad_user_filter" value="{{ v['ad.user_filter'] }}" maxlength="500" spellcheck="false" class="code"></label>
+                <label class="check wide"><input type="checkbox" name="ad_groups" value="1" {{ v['ad.groups'] ? 'checked' }} {{ ldap_available ? '' : 'disabled' }}> {{ t('sec_ad_groups') }}</label>
+                <label class="check wide"><input type="checkbox" name="ad_nested" value="1" {{ v['ad.nested'] ? 'checked' }}> {{ t('sec_ad_nested') }}</label>
+                <p class="hint wide">{{ t('sec_ad_hint') }}</p>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-head"><h3>{{ icon('lock') }} {{ t('sec_mfa') }}</h3></div>
+            <div class="card-body form-grid">
+                <label class="wide">{{ t('sec_mfa_mode') }}
+                    <select name="mfa_mode" style="max-width:420px">
+                        {% for m in mfa_modes %}<option value="{{ m }}" {{ v['mfa.mode'] == m ? 'selected' }}>{{ t('mfa_mode_' ~ m) }}</option>{% endfor %}
+                    </select></label>
+                <p class="hint wide">{{ t('sec_mfa_hint') }}</p>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-head"><h3>{{ icon('key') }} {{ t('sec_passwords') }}</h3></div>
+            <div class="card-body form-grid">
+                <label>{{ t('sec_pw_min_length') }} <input type="number" name="pw_min_length" min="8" max="128" value="{{ v['pw.min_length'] }}"></label>
+                <label>{{ t('sec_pw_min_classes') }} <input type="number" name="pw_min_classes" min="1" max="4" value="{{ v['pw.min_classes'] }}">
+                    <span class="hint">{{ t('sec_pw_min_classes_hint') }}</span></label>
+                <label>{{ t('sec_lock_attempts') }} <input type="number" name="lock_max_attempts" min="3" max="50" value="{{ v['lock.max_attempts'] }}"></label>
+                <label>{{ t('sec_lock_minutes') }} <input type="number" name="lock_seconds" min="1" max="1440" value="{{ (v['lock.seconds'] / 60)|round }}">
+                    <span class="hint">{{ t('sec_lock_hint') }}</span></label>
+                <label>{{ t('sec_session_idle') }} <input type="number" name="session_idle" min="5" max="10080" value="{{ (v['session.idle'] / 60)|round }}"></label>
+                <label>{{ t('sec_session_absolute') }} <input type="number" name="session_absolute" min="15" max="43200" value="{{ (v['session.absolute'] / 60)|round }}">
+                    <span class="hint">{{ t('sec_session_hint') }}</span></label>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-head"><h3>{{ icon('shield') }} {{ t('sec_content') }}</h3></div>
+            <div class="card-body">
+                <label class="check"><input type="checkbox" name="sec_external_images" value="1" {{ v['sec.external_images'] ? 'checked' }}> {{ t('sec_external_images') }}</label>
+                <p class="hint">{{ t('sec_external_images_hint') }}</p>
+                <label class="check"><input type="checkbox" name="sec_allow_svg" value="1" {{ v['sec.allow_svg'] ? 'checked' }}> {{ t('sec_allow_svg') }}</label>
+                <p class="hint">{{ t('sec_allow_svg_hint') }}</p>
+                <label class="check"><input type="checkbox" name="sec_hsts" value="1" {{ v['sec.hsts'] > 0 ? 'checked' }}> {{ t('sec_hsts') }}</label>
+                <p class="hint">{{ t('sec_hsts_hint') }}</p>
+                <label style="display:block;margin-top:12px">{{ t('sec_trusted_hosts') }}
+                    <textarea name="sec_trusted_hosts" rows="3" class="code" spellcheck="false" placeholder="docs.example.com&#10;*.docs.example.com">{{ v['sec.trusted_hosts']|join("\n") }}</textarea></label>
+                <p class="hint">{{ t('sec_trusted_hosts_hint') }}</p>
+            </div>
+        </div>
+
+        <div class="save-bar"><button class="btn primary" type="submit">{{ icon('save') }} {{ t('save') }}</button></div>
+        <p class="hint">{{ t('sec_file_hint', {'file': security_file}) }}</p>
+    </form>
+
+    <div class="card">
+        <div class="card-head"><h3>{{ icon('refresh') }} {{ t('sec_ad_test') }}</h3></div>
+        <div class="card-body">
+            <form method="post" action="{{ root_url('admin/security/ad-test') }}" class="inline-form">
+                <input type="hidden" name="_csrf" value="{{ csrf }}">
+                <input type="text" name="lookup" value="{{ ad_lookup ?? '' }}" maxlength="64" placeholder="{{ t('sec_ad_test_user') }}" spellcheck="false">
+                <button class="btn" type="submit" {{ ldap_available ? '' : 'disabled' }}>{{ t('sec_ad_test_run') }}</button>
+            </form>
+            <p class="hint">{{ t('sec_ad_test_hint') }}</p>
+            {% if ad_test is defined %}
+                <ul class="check-list">
+                    {% for r in ad_test %}<li class="{{ r.ok ? 'ok' : 'warn' }}">{{ icon(r.ok ? 'check' : 'alert') }} <span>{{ r.text }}</span></li>{% endfor %}
+                </ul>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-head"><h3>{{ icon('user') }} {{ t('sec_mfa_accounts') }}</h3></div>
+        {% if mfa_accounts|length == 0 %}<div class="card-body muted">{{ t('none') }}</div>{% else %}
+            <table class="table">
+                <thead><tr><th>{{ t('username') }}</th><th>{{ t('sec_mfa_since') }}</th><th>{{ t('sec_mfa_last') }}</th><th>{{ t('sec_mfa_recovery') }}</th><th></th></tr></thead>
+                {% for key, a in mfa_accounts %}
+                    <tr>
+                        <td><code>{{ key }}</code></td><td>{{ a.created|iso_date }}</td><td>{{ a.last_used|iso_date }}</td><td>{{ a.recovery_left }}</td>
+                        <td>
+                            <form method="post" action="{{ root_url('admin/security/mfa-reset') }}" class="inline" data-confirm="{{ t('sec_mfa_reset_confirm', {'account': key}) }}">
+                                <input type="hidden" name="_csrf" value="{{ csrf }}">
+                                <input type="hidden" name="key" value="{{ key }}">
+                                <button class="btn small" type="submit">{{ t('sec_mfa_reset') }}</button>
+                            </form>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </table>
+        {% endif %}
+        <div class="card-body"><p class="hint">{{ t('sec_mfa_reset_hint') }}</p></div>
+    </div>
+{% endblock %}

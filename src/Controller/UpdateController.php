@@ -11,7 +11,7 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 
 /**
- * Admin → Update (global admins): installed version, newest version on GitHub, changes in between.
+ * Admin → Update (superadmins): installed version, newest version on GitHub, changes in between.
  * Installing: on the server with "php bin/pdocu.php update" — or, with updater.web = true, with the
  * buttons on this page (shared hosting without shell; the web server account writes the program files).
  */
@@ -29,8 +29,8 @@ final class UpdateController extends BaseController
 
     private function guard(ServerRequestInterface $req): void
     {
-        if (!$this->user($req)->isGlobalAdmin()) {
-            $this->deny($req, $this->t->t('err_global_admin_only'));
+        if (!$this->user($req)->isSuperadmin()) {
+            $this->deny($req, $this->t->t('err_superadmin_only'));
         }
     }
 
