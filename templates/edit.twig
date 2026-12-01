@@ -21,6 +21,11 @@
         </div>
     {% endif %}
     <div id="lock-lost" class="flash flash-warning" hidden></div>
+    {% if pending %}
+        <div class="flash flash-info">{{ icon('eye') }}<div>{{ t('editing_pending', {'user': pending.author, 'date': pending.at|iso_date}) }}</div></div>
+    {% elseif needs_review %}
+        <div class="flash flash-info">{{ icon('eye') }}<div>{{ t('review_needed_hint') }}</div></div>
+    {% endif %}
 
     <form id="edit-form" method="post" action="{{ url('edit/' ~ path) }}">
         <input type="hidden" name="_csrf" value="{{ csrf }}">
@@ -47,6 +52,10 @@
                     <select name="status">
                         {% for s in statuses %}<option value="{{ s }}" {{ d.status == s ? 'selected' }}>{{ t('status_' ~ s) }}</option>{% endfor %}
                     </select>
+                </label>
+                <label>{{ t('review_due') }}
+                    <input type="date" name="review_due" value="{{ d.reviewDue }}">
+                    <span class="hint">{{ t('review_due_hint') }}</span>
                 </label>
                 {% if can_set_acl %}
                     <label>{{ t('min_read_role') }}
@@ -127,7 +136,7 @@
 
         <div class="save-bar">
             <input type="text" name="comment" placeholder="{{ t('change_comment') }}" maxlength="500">
-            <button class="btn primary" type="submit" {{ foreign_lock ? 'disabled' }}>{{ icon('save') }} {{ t('save') }}</button>
+            <button class="btn primary" type="submit" {{ foreign_lock ? 'disabled' }} data-shortcut-save>{{ icon('save') }} {{ needs_review ? t('submit_for_review') : t('save') }}</button>
             <a class="btn" href="{{ page_url(cancel_path) }}">{{ t('cancel') }}</a>
         </div>
     </form>

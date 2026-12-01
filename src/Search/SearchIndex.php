@@ -133,6 +133,41 @@ final class SearchIndex
     }
 
     /**
+     * Pages that share tags with the given page, most shared tags first.
+     * @param list<string> $tags
+     * @param callable(string):bool|null $filter
+     * @return list<array{path:string,title:string,shared:int}>
+     */
+    public function related(string $path, array $tags, ?callable $filter = null, int $limit = 5): array
+    {
+        if ($tags === []) {
+            return [];
+        }
+        $out = [];
+        foreach ($this->load()['docs'] as $p => $doc) {
+            $p = (string)$p;
+            if ($p === $path || ($doc['status'] ?? 'published') !== 'published') {
+                continue;
+            }
+            $shared = count(array_intersect($tags, (array)($doc['tags'] ?? [])));
+            if ($shared > 0) {
+                $out[] = ['path' => $p, 'title' => (string)($doc['title'] ?? $p), 'shared' => $shared];
+            }
+        }
+        usort($out, static fn($a, $b) => [$b['shared'], $a['title']] <=> [$a['shared'], $b['title']]);
+        $res = [];
+        foreach ($out as $r) {
+            if ($filter === null || $filter($r['path'])) {
+                $res[] = $r;
+                if (count($res) >= $limit) {
+                    break;
+                }
+            }
+        }
+        return $res;
+    }
+
+    /**
      * AND search; supports "tag:xyz" filters and prefix matching of words.
      * @param callable(string):bool|null $filter access filter on paths
      * @return list<array{path:string,title:string,tags:array,excerpt:string,score:float}>

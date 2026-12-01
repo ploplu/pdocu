@@ -1,0 +1,49 @@
+{% extends 'layout.twig' %}
+{% block title %}{{ t('templates_snippets') }}{% endblock %}
+{% block content %}
+    <h1>{{ t('admin') }}</h1>
+    {% include 'admin/_nav.twig' with {'active': 'blocks'} %}
+
+    <div class="card">
+        <div class="card-head"><h3>{{ icon('file') }} {{ t('page_templates') }}</h3>
+            <a class="btn small" href="{{ url('admin/templates/edit') }}?kind=template">{{ icon('plus') }} {{ t('new_template') }}</a></div>
+        <div class="card-body"><p class="hint">{{ t('page_templates_help') }}</p></div>
+        <div class="table-wrap"><table class="table">
+            <thead><tr><th>{{ t('title') }}</th><th>{{ t('name') }}</th><th>{{ t('description') }}</th><th></th></tr></thead>
+            {% for tp in templates %}
+                <tr>
+                    <td><a href="{{ url('admin/templates/edit') }}?kind=template&amp;name={{ tp.name|url_encode }}">{{ tp.title }}</a></td>
+                    <td><code>{{ tp.name }}</code> {% if tp.builtin and not tp.own %}<span class="badge">{{ t('builtin') }}</span>{% elseif tp.builtin %}<span class="badge">{{ t('customized') }}</span>{% endif %}</td>
+                    <td class="muted">{{ tp.description }}</td>
+                    <td class="nowrap">{% if tp.own %}
+                        <form method="post" action="{{ url('admin/templates/delete') }}" class="inline" data-confirm="{{ tp.builtin ? t('template_reset_confirm') : t('confirm_delete') }}">
+                            <input type="hidden" name="_csrf" value="{{ csrf }}"><input type="hidden" name="kind" value="template"><input type="hidden" name="name" value="{{ tp.name }}">
+                            <button class="btn small ghost" type="submit" title="{{ tp.builtin ? t('template_reset') : t('delete') }}">{{ icon(tp.builtin ? 'restore' : 'trash') }}</button>
+                        </form>{% endif %}</td>
+                </tr>
+            {% endfor %}
+        </table></div>
+    </div>
+
+    <div class="card">
+        <div class="card-head"><h3>{{ icon('code') }} {{ t('snippets') }}</h3>
+            <a class="btn small" href="{{ url('admin/templates/edit') }}?kind=snippet">{{ icon('plus') }} {{ t('new_snippet') }}</a></div>
+        <div class="card-body"><p class="hint">{{ t('snippets_help') }}</p></div>
+        {% if snippets|length == 0 %}<div class="card-body muted">{{ t('none') }}</div>{% else %}
+        <div class="table-wrap"><table class="table">
+            <thead><tr><th>{{ t('title') }}</th><th>{{ t('snippet_use') }}</th><th>{{ t('description') }}</th><th></th></tr></thead>
+            {% for sn in snippets %}
+                <tr>
+                    <td><a href="{{ url('admin/templates/edit') }}?kind=snippet&amp;name={{ sn.name|url_encode }}">{{ sn.title }}</a></td>
+                    <td><code>{{ '{{' }}snippet {{ sn.name }}{{ '}}' }}</code></td>
+                    <td class="muted">{{ sn.description }}</td>
+                    <td><form method="post" action="{{ url('admin/templates/delete') }}" class="inline" data-confirm="{{ t('snippet_delete_confirm') }}">
+                            <input type="hidden" name="_csrf" value="{{ csrf }}"><input type="hidden" name="kind" value="snippet"><input type="hidden" name="name" value="{{ sn.name }}">
+                            <button class="btn small ghost" type="submit" title="{{ t('delete') }}">{{ icon('trash') }}</button>
+                        </form></td>
+                </tr>
+            {% endfor %}
+        </table></div>
+        {% endif %}
+    </div>
+{% endblock %}

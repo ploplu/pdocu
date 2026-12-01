@@ -29,6 +29,8 @@ final class Descriptor
     public ?string $aclEdit = null;
     /** sort position among siblings (lower first; 100 = default, then by title) */
     public int $order = 100;
+    /** date (YYYY-MM-DD) by which the page should be checked again ('' = none) */
+    public string $reviewDue = '';
     /**
      * Files attached to the page (stored in the folder's _media/).
      * @var list<array{file:string,name:string,size:int,by:string,at:string}>
@@ -40,6 +42,18 @@ final class Descriptor
     {
         return implode("
 ", array_column($this->attachments, 'name'));
+    }
+
+    public function setReviewDue(string $date): void
+    {
+        $date = trim($date);
+        $this->reviewDue = preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) && checkdate((int)substr($date, 5, 2), (int)substr($date, 8, 2), (int)substr($date, 0, 4)) ? $date : '';
+    }
+
+    /** The review date has passed (or is today). */
+    public function reviewOverdue(?string $today = null): bool
+    {
+        return $this->reviewDue !== '' && $this->reviewDue <= ($today ?? date('Y-m-d'));
     }
 
     public function versionLabel(): string
@@ -100,6 +114,9 @@ final class Descriptor
         if (($o = self::text($root, 'order')) !== '' && is_numeric($o)) {
             $d->order = (int)$o;
         }
+        if ($rv = self::el($root, 'review')) {
+            $d->setReviewDue($rv->getAttribute('due'));
+        }
         if ($att = self::el($root, 'attachments')) {
             foreach ($att->getElementsByTagName('file') as $f) {
                 $file = $f->getAttribute('name');
@@ -149,6 +166,11 @@ final class Descriptor
         $root->appendChild($doc->createElement('comment'))->appendChild($doc->createTextNode(self::x($this->comment)));
         if ($this->order !== 100) {
             $root->appendChild($doc->createElement('order', (string)$this->order));
+        }
+        if ($this->reviewDue !== '') {
+            $rv = $doc->createElement('review');
+            $rv->setAttribute('due', $this->reviewDue);
+            $root->appendChild($rv);
         }
         if ($this->attachments !== []) {
             $att = $root->appendChild($doc->createElement('attachments'));

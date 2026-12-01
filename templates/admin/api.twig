@@ -1,0 +1,73 @@
+{% extends 'layout.twig' %}
+{% block title %}{{ t('api_tokens') }}{% endblock %}
+{% block content %}
+    <h1>{{ t('admin') }}</h1>
+    {% include 'admin/_nav.twig' with {'active': 'api'} %}
+    <p class="hint">{{ t('api_help') }}</p>
+
+    {% if new_token %}
+        <div class="card">
+            <div class="card-head"><h3>{{ icon('key') }} {{ t('api_token_created', {'name': new_token.name}) }}</h3></div>
+            <div class="card-body">
+                <p>{{ t('api_token_once') }}</p>
+                <div class="inline-form">
+                    <input type="text" id="new-token" class="token-once" value="{{ new_token.token }}" readonly style="flex:1;max-width:none">
+                    <button type="button" class="btn" data-copy="#new-token" data-copied="{{ t('link_copied') }}">{{ icon('copy') }} {{ t('copy') }}</button>
+                </div>
+            </div>
+        </div>
+    {% endif %}
+
+    <div class="card">
+        <div class="card-head"><h3>{{ icon('code') }} {{ t('api_tokens') }} <span class="count">{{ tokens|length }}</span></h3></div>
+        {% if tokens|length == 0 %}<div class="card-body muted">{{ t('none') }}</div>{% else %}
+            <div class="table-wrap"><table class="table">
+                <thead><tr><th>{{ t('name') }}</th><th>{{ t('api_scope') }}</th><th>{{ t('created') }}</th><th>{{ t('expires') }}</th><th>{{ t('api_last_used') }}</th><th></th></tr></thead>
+                {% for id, tk in tokens %}
+                    <tr>
+                        <td><strong>{{ tk.name }}</strong><br><small class="muted"><code>pdocu_{{ id }}_…</code></small></td>
+                        <td><span class="badge">{{ t('api_scope_' ~ tk.scope) }}</span></td>
+                        <td>{{ tk.created|iso_date }}<br><small class="muted">{{ tk.by }}</small></td>
+                        <td>{% if tk.expired %}<span class="badge badge-archived">{{ t('expired') }}</span>{% else %}{{ tk.expires ? tk.expires|iso_date : '—' }}{% endif %}</td>
+                        <td>{{ tk.last_used ? tk.last_used|iso_date : '—' }}</td>
+                        <td><form method="post" action="{{ url('admin/api') }}" class="inline" data-confirm="{{ t('api_revoke_confirm') }}">
+                                <input type="hidden" name="_csrf" value="{{ csrf }}"><input type="hidden" name="action" value="revoke"><input type="hidden" name="id" value="{{ id }}">
+                                <button class="btn small ghost" type="submit" title="{{ t('revoke') }}">{{ icon('trash') }}</button>
+                            </form></td>
+                    </tr>
+                {% endfor %}
+            </table></div>
+        {% endif %}
+    </div>
+
+    <form method="post" action="{{ url('admin/api') }}" class="card">
+        <input type="hidden" name="_csrf" value="{{ csrf }}"><input type="hidden" name="action" value="create">
+        <div class="card-head"><h3>{{ icon('plus') }} {{ t('api_new_token') }}</h3></div>
+        <div class="card-body form-grid">
+            <label>{{ t('name') }} <input type="text" name="name" required maxlength="100" placeholder="CI release notes"></label>
+            <label>{{ t('api_scope') }}
+                <select name="scope"><option value="read">{{ t('api_scope_read') }}</option><option value="write">{{ t('api_scope_write') }}</option></select></label>
+            <label>{{ t('expires') }}
+                <select name="days"><option value="0">{{ t('never') }}</option>
+                    {% for d in [30, 90, 365] %}<option value="{{ d }}" {{ d == 365 ? 'selected' }}>{{ t('after_days', {'count': d}) }}</option>{% endfor %}</select></label>
+        </div>
+        <div style="padding:0 18px 18px"><button class="btn primary" type="submit">{{ icon('key') }} {{ t('api_create') }}</button></div>
+    </form>
+
+    <div class="card">
+        <div class="card-head"><h3>{{ icon('terminal') }} {{ t('api_usage') }}</h3></div>
+        <div class="card-body">
+            <p class="hint">{{ t('api_endpoints') }}</p>
+<pre class="cmd"><code>GET  {{ api_base }}/pages
+GET  {{ api_base }}/pages/&lt;path&gt;?format=html
+PUT  {{ api_base }}/pages/&lt;path&gt;
+GET  {{ api_base }}/search?q=&lt;words&gt;
+
+curl -H "Authorization: Bearer pdocu_…" {{ api_base }}/pages/guides/install
+
+curl -X PUT -H "Authorization: Bearer pdocu_…" -H "Content-Type: application/json" \
+     -d '{"markdown":"# Release 2.1\n\n- …","title":"Release 2.1","tags":["release"],"comment":"CI"}' \
+     {{ api_base }}/pages/releases/2-1</code></pre>
+        </div>
+    </div>
+{% endblock %}

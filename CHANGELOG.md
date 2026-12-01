@@ -6,6 +6,46 @@ and version numbers follow [Semantic Versioning](https://semver.org/): 1.**2**.0
 
 ## [Unreleased]
 
+## [1.6.0] – 2026-12-01
+
+### Added
+- **Page templates** (Admin → Templates & snippets): how-to, runbook, meeting notes and release
+  notes built in (EN/DE/FR), own templates per site, chosen when a page is created.
+- **Reusable snippets:** `{{snippet name}}` includes a text block maintained in one place.
+- **Callouts** (`> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, `[!CAUTION]`), an inline
+  table of contents (`[TOC]`), **Mermaid** diagrams (bundled, drawn in the browser) and
+  **PlantUML** diagrams (through a configurable PlantUML server, cached).
+- **Review and approval** (optional, per site): editors' changes wait in a review queue; admins see
+  a preview and the differences, then approve or reject with a note.
+- **Move / rename** pages and folders: links in all pages are rewritten, images copied along,
+  history moves, the old address redirects.
+- **Recycle bin** for deleted pages and folders (folders no longer need to be empty to be deleted).
+- **Find & replace** across a site, with preview, regular expressions and one revision per page.
+- **Review-by date** per page, with a notice when due.
+- **Navigation:** previous / next page of the folder and related pages (shared tags).
+- **Reports:** broken links, orphan pages, unused files (deletable), due and stale pages,
+  anonymous usage statistics (page views, searches, searches without results).
+- **Audit log** pages for site admins and superadmins, with filters and CSV export.
+- **Backups** of data and configuration (Admin → Backups, `backup:create|list|restore`), daily or
+  weekly schedule, upload and restore with an automatic safety backup.
+- **REST API** with per-site tokens (read / write): list, read, create / update pages, search.
+- **Single sign-on** with OpenID Connect (PKCE, signed ID tokens) and SAML 2.0; groups map to roles.
+- **Git sync** of a site's content to a repository (push, or both ways), after every change or by
+  `git:sync`.
+- **Imports** from Word (.docx), PDF, Markdown / HTML files, Confluence HTML exports and DokuWiki
+  (Admin → Import, `import:file|confluence|dokuwiki`).
+- **Keyboard shortcuts** (`/`, `e`, `h`, `[`, `]`, `g h`, `?`, Ctrl+S), `#` permalinks on headings,
+  *Copy link* and *Print* in the page menu, a print stylesheet.
+- `trash:purge` command.
+
+### Changed
+- Deleting a page or folder moves it to the recycle bin.
+- The page actions *Delete* (and the new *Move / rename*, *Copy link*, *Print*) are in a ⋯ menu.
+- The top bar has *This site* and *General* buttons instead of *Admin*; the admin menu shows the entries of one of them at a time.
+- Phones: the whole top bar stays visible (search shrinks to an icon that expands when tapped), wide tables scroll inside their box and long paths wrap.
+- The REST API and Git sync can be switched off for the whole installation (Admin → Sign-in & security → Features).
+- New dependencies: `smalot/pdfparser`, `league/html-to-markdown`, `onelogin/php-saml`.
+
 ## [1.5.0] – 2026-12-01
 
 ### Added
@@ -151,7 +191,8 @@ First version.
 - Typemill import: pages, images, attachments and users.
 - Runs on IIS, Apache and nginx. Paths use forward slashes on Windows and Linux.
 
-[Unreleased]: https://github.com/ploplu/pdocu/compare/v1.5.0...HEAD
+[Unreleased]: https://github.com/ploplu/pdocu/compare/v1.6.0...HEAD
+[1.6.0]: https://github.com/ploplu/pdocu/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/ploplu/pdocu/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/ploplu/pdocu/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/ploplu/pdocu/compare/v1.2.0...v1.3.0

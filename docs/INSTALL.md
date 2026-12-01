@@ -178,9 +178,20 @@ wizard instead creates a local superadmin account). Later changes are made in
   - **History:** who may see the page history (older revisions, differences, restore). The
     choices are everyone who can read the page, signed-in readers, editors and admins, or admins
     only. Revisions are still recorded on every save; only access is limited.
+  - **Review and approval** (optional, see [Review](#review-and-approval)).
+  - **Usage statistics:** on or off.
 - **Roles & access:** who may read and edit the site, and its role mapping (see
   [Roles](#roles-superadmins-and-site-roles)).
 - **Guest links.**
+- **Templates & snippets** (see [Page templates and snippets](#page-templates-and-snippets)).
+- **Find & replace** across all pages of the site.
+- **Import:** Word, PDF, Markdown, HTML, Confluence, DokuWiki (see [Importing](#importing-word-pdf-confluence-dokuwiki)).
+- **Reports:** broken links, pages nothing links to, unused files, review dates, usage.
+- **Reviews:** changes waiting for approval.
+- **Recycle bin:** deleted pages and folders.
+- **API tokens** (see [REST API](#rest-api)).
+- **Audit log** of the site, with filters and CSV export.
+- **Git sync** (superadmins only, see [Git sync](#git-sync)).
 
 **General** (superadmins):
 
@@ -188,12 +199,14 @@ wizard instead creates a local superadmin account). Later changes are made in
 - **Local users.**
 - **Superadmins.**
 - **Sign-in & security** (see below).
-- **Appearance:** theme, branding and custom CSS.
+- **Appearance:** theme, branding, custom CSS and the PlantUML server.
 - **PDF layouts.**
+- **Backups** (see [Backup](#backup)).
+- **Audit log** of the whole installation.
 - **Update.**
 
-In `sites.xml`, the site settings are the attributes `pdf-export="off"` and
-`history="reader|editor|admin"`.
+In `sites.xml`, the site settings are the attributes `pdf-export="off"`,
+`history="reader|editor|admin"`, `review="on"` and `stats="off"`.
 
 ## Username detection
 
@@ -446,6 +459,7 @@ visible to editors only.
   <modified by="jdoe" at="2026-11-24T11:00:00Z"/>
   <comment>last change summary</comment>
   <acl><read>reader</read><edit>editor</edit></acl>   <!-- optional -->
+  <review due="2027-03-01"/>                          <!-- optional: check the page again by then -->
   <attachments>                                     <!-- optional -->
     <file name="network-plan.pdf" size="48213" by="jdoe" at="2026-11-28T10:00:00Z">Network plan (v2).pdf</file>
   </attachments>
@@ -461,6 +475,81 @@ visible to editors only.
 
 You can also add or edit files directly on disk. Then use **Admin → Rebuild search index**.
 
+### Writing pages
+
+Besides standard Markdown (GitHub flavour: tables, task lists, strikethrough):
+
+| Write | You get |
+|-------|---------|
+| `> [!NOTE]` / `[!TIP]` / `[!IMPORTANT]` / `[!WARNING]` / `[!CAUTION]` on the first line of a quote | a coloured callout box |
+| `[TOC]` on a line of its own | a table of contents of the page's headings |
+| ` ```mermaid ` code block | a Mermaid diagram, drawn in the browser |
+| ` ```plantuml ` code block | a PlantUML diagram (needs a PlantUML server, Admin → Appearance) |
+| `{{snippet name}}` on a line of its own | the text of a reusable snippet (Admin → Templates & snippets) |
+| `[text](other-page)`, `[text](../folder/page#section)`, `[text](/folder/page)` | links to other pages (relative, or from the site root) |
+
+Every heading gets a `#` permalink on hover; clicking it copies the address of that section.
+
+PlantUML: pdocu (not the reader's browser) sends the diagram text to the configured server and
+caches the image in `data/cache/diagrams`. For internal documentation run your own server, e.g.
+`docker run -d -p 8080:8080 plantuml/plantuml-server:jetty`. In PDF and HTML exports diagrams
+appear as their source text.
+
+### Page templates and snippets
+
+**Admin → Templates & snippets** (site admins):
+
+- **Page templates** are offered in the *Create* form of every folder. Four come built in (how-to
+  guide, runbook, meeting notes, release notes, in the user's language); they can be changed, and
+  deleting the change brings the original back. Placeholders: `{{title}}`, `{{date}}`, `{{user}}`.
+- **Snippets** are text blocks that pages include with `{{snippet name}}` — a support contact,
+  a disclaimer, a version table. Change the snippet once and every page shows the new text.
+
+Stored as Markdown in `data/sites/<site>/templates/` and `…/snippets/`.
+
+### Moving and renaming
+
+**⋯ → Move / rename** on a page (editors of the page and the target folder) or a folder (admins):
+
+- links to it in every other page are rewritten (each changed page gets a new revision),
+- the moved page's own relative links and images are adjusted; the images it uses are copied into
+  the new folder's `_media/`,
+- the history, a pending review and the search index move along,
+- the old address answers with a redirect to the new one (`data/sites/<site>/redirects.json`).
+
+### Recycle bin
+
+Deleting a page or a folder (admins; folders may now contain pages) moves it to the site's
+recycle bin (`data/sites/<site>/trash/`). **Admin → Recycle bin** restores items to their old
+place or deletes them for good. `php bin/pdocu.php trash:purge --days=90` empties old items, e.g.
+from cron. Pages deleted with earlier versions are listed there too, with a link to their history.
+
+### Find & replace
+
+**Admin → Find & replace** searches the Markdown of all pages (optionally one folder; plain text or
+a regular expression, with or without case). It shows the matches first; you choose the pages, and
+each changed page gets a new revision that can be undone in its history. Pages that are being
+edited are skipped.
+
+### Review and approval
+
+Optional per site (**Admin → Site settings → Review and approval**). When on:
+
+- changes by editors — including new pages, API writes and edits of the start page — wait in
+  **Reviews** instead of being published. Readers keep seeing the published version;
+- the author can keep editing the pending version or withdraw it; editors see a notice on the page;
+- site admins open the change (preview and differences), then **approve** (published as a new
+  revision under the author's name) or **reject** it, with an optional note the author sees;
+- admins' own changes are published directly.
+
+Pending changes live in `data/sites/<site>/review/`.
+
+### Review dates
+
+The editor has an optional **Review by** date. When it has passed, editors see a notice on the
+page, and **Admin → Reports → Review dates** lists due pages together with pages that were not
+changed for a chosen number of months.
+
 ## Editor
 
 Toast UI Editor (bundled, no CDN):
@@ -471,6 +560,17 @@ Toast UI Editor (bundled, no CDN):
 - Embedded `data:` images are uploaded when you save.
 - While you edit, the page is locked (15 min, renewed automatically). If someone saved
   in the meantime, the save is refused with a conflict message and your text is kept.
+- **Ctrl+S** saves.
+
+### Reading
+
+- **Breadcrumbs** above the page, **previous / next** page of the folder below it, and
+  **related pages** (pages that share tags).
+- **⋯ menu:** copy the page's address, print (a print stylesheet leaves out navigation and
+  buttons), move / rename, delete.
+- **Keyboard shortcuts:** `/` search, `e` edit, `h` history, `[` and `]` previous / next page,
+  `g h` start page, `?` shows the list.
+- Light / dark mode and the theme are chosen per user (header menu and **My account**).
 
 ### Attachments
 
@@ -684,6 +784,28 @@ For production:
 - Set `security.trusted_hosts`.
 - Keep `debug` off.
 - Make sure only `public/` is the web root.
+
+## Importing: Word, PDF, Confluence, DokuWiki
+
+**Admin → Import** (site admins), or on the command line for large imports:
+
+| Source | Result |
+|---|---|
+| Word `.docx` | one page: headings, bold / italic / strike, lists, links, tables, images |
+| PDF | one page with the text, page by page (check headings and lists afterwards) |
+| Markdown, HTML | one page |
+| ZIP of a **Confluence** space export (Space tools → Content tools → Export → HTML) | the page tree; images and attachments into `_media/`, links between pages rewritten, info / tip / note / warning macros as callouts, code macros as code blocks |
+| ZIP of a **DokuWiki** `data/` folder (with `pages/` and `media/`) | namespaces as folders, `start` pages as folder introductions; DokuWiki syntax converted (headings, emphasis, links, images, lists, tables, `<code>` / `<file>`) |
+
+Existing pages are kept (listed as skipped) unless *Overwrite* is ticked; the same source gives the
+same addresses, so an import can be repeated.
+
+```sh
+php bin/pdocu.php import:file      handbook.docx       --site=erp --into=manuals
+php bin/pdocu.php import:file      ./exported-pdfs/    --site=erp --into=archive
+php bin/pdocu.php import:confluence Confluence-space-ERP.zip --site=erp [--overwrite] [--dry-run]
+php bin/pdocu.php import:dokuwiki  /var/www/dokuwiki   --site=wiki --into=old-wiki
+```
 
 ## Importing from Typemill
 
@@ -983,10 +1105,123 @@ Compiled templates are checked against the template files on every request, so a
 `cache:clear` doesn't leave old pages behind. Still, clearing the cache after an update is good
 practice.
 
+## Reports, statistics and audit log
+
+**Admin → Reports** (site admins):
+
+- **Links:** broken links to pages and files (with the new place when the target was moved),
+  pages that no other page links to, and files in `_media/` that no page uses (can be deleted).
+- **Review dates:** see above.
+- **Usage:** page views per day, the most read pages, what people searched for and which searches
+  found nothing. Collected only when the site setting *Count page views and searches* is on;
+  stored anonymously in `data/sites/<site>/stats/` (page, day, search words — no user names, IP
+  addresses or cookies; bots are skipped).
+
+**Admin → Audit log** shows the security-relevant events of the site (saves, deletions, moves,
+reviews, imports, role and setting changes, API tokens, sign-ins); superadmins see every site under
+General → Audit log. Filter by user, event, date and text; **Export CSV** downloads the selection.
+The log itself is `data/audit.log` (JSON lines).
+
+## REST API
+
+**Admin → API tokens** (site admins) creates tokens for scripts and CI pipelines. A token belongs to
+one site, is shown once and stored only as a hash; it can expire and be revoked.
+
+The API can be switched off for the whole installation under **Admin → Sign-in & security →
+Features** (or `'api' => ['enabled' => false]` in `config.local.php`): `/api/v1` then answers 404
+and the API tokens page is hidden.
+
+| Request | |
+|---|---|
+| `GET /api/v1/pages` | all pages the token may read |
+| `GET /api/v1/pages/<path>` | Markdown and metadata (`?format=html` adds the rendered HTML) |
+| `PUT /api/v1/pages/<path>` | create or update a page — JSON `{"markdown": "…", "title", "tags", "status", "comment", "review_due", "base_revision"}` |
+| `GET /api/v1/search?q=…` | full-text search |
+
+Send the token as `Authorization: Bearer pdocu_…`. A *read* token acts as a reader, a *write*
+token as an editor: folder rights and edit locks apply, and on sites with review the change waits
+for approval (`"state": "review"`). `base_revision` makes the request fail with 409 if the page
+changed in the meantime. On a site with its own host name use that host; otherwise prefix the
+path with `/s/<site>`.
+
+```sh
+curl -X PUT -H "Authorization: Bearer $PDOCU_TOKEN" -H "Content-Type: application/json" \
+     -d '{"markdown":"# Release 2.1\n\n- …","tags":["release"],"comment":"CI"}' \
+     https://docs.example.com/api/v1/pages/releases/2-1
+```
+
+## Single sign-on (OpenID Connect, SAML)
+
+**Admin → Sign-in & security** (superadmins) adds a *Sign in with …* button to the sign-in page.
+The identity provider takes care of passwords and MFA. Groups it sends map to roles exactly like
+directory groups do (site **Roles & access** and superadmin groups).
+
+**OpenID Connect** — Microsoft Entra ID, Keycloak, Google, Okta, Authentik …
+
+1. Register a web application at the provider with the redirect URI
+   `https://<your-host>/signin/oidc/callback` (shown on the settings page).
+2. Enter the **issuer** (e.g. `https://login.microsoftonline.com/<tenant>/v2.0`,
+   `https://keycloak.example.com/realms/<realm>`, `https://accounts.google.com`), client ID and
+   client secret (stored encrypted).
+3. Optional: user name claim (default `preferred_username`), groups claim (default `groups`;
+   Entra ID sends group object IDs unless you configure group names), scopes.
+
+pdocu uses the authorization code flow with PKCE and checks the ID token's signature (from the
+provider's JWKS), issuer, audience, expiry and nonce.
+
+**SAML 2.0** — AD FS, Entra ID, Okta, Shibboleth …
+
+1. Give the identity provider pdocu's metadata: `https://<your-host>/saml/metadata`
+   (entity ID = this address, assertion consumer service = `/saml/acs`, HTTP-POST).
+2. Enter the identity provider's entity ID, its single sign-on URL (HTTP-Redirect binding) and
+   its signing certificate.
+3. Optional: the attribute with the user name (empty = NameID) and the groups attribute
+   (default `http://schemas.microsoft.com/ws/2008/06/identity/claims/groups`).
+
+Assertions must be signed, and every response must answer a sign-in request pdocu started within
+the last 10 minutes (unsolicited or replayed responses are refused).
+
+Behind a reverse proxy that changes scheme or host, set **Address of this installation** so the
+redirect and metadata addresses are right.
+
+## Git sync
+
+**Admin → Git sync** (superadmins; needs `git` on the server) mirrors a site's content folder —
+Markdown, XML descriptors and `_media/` — to a Git repository:
+
+- **pdocu → Git:** every change is committed and pushed (after each change, or only by
+  *Sync now* / `php bin/pdocu.php git:sync [--site=<id>]` from cron).
+- **Both ways:** additionally fetches the branch and merges it. Pages changed in Git get a history
+  entry and are re-indexed; when the same file changed on both sides, pdocu's version wins.
+
+Repository addresses: `https://…` (with a personal access token, stored encrypted),
+`ssh://…` / `git@host:path` (the web server account needs an SSH key) or `file:///…`.
+The Git directory is `data/sites/<site>/git/repo.git`; the work tree is the content folder.
+
+Git sync can be switched off for the whole installation under **Admin → Sign-in & security →
+Features** (or `'git_sync' => ['enabled' => false]` in `config.local.php`): no sync runs and the
+page is hidden; the settings of each site are kept.
+
 ## Backup
 
-Copy `data/` and `config/`. Everything is plain files. `config/secret.key` decrypts the MFA keys
-and the stored AD password: keep it with the backup of `config/`.
+**Admin → Backups** (superadmins) creates a ZIP of everything needed for a restore: the data folder
+(all sites with pages, history, review queue and recycle bin; accounts, MFA, audit log) and the
+configuration files (`sites.xml`, `roles.xml`, settings, sign-in & security, PDF layouts,
+`secret.key`, `config.local.php`). Caches and edit locks are left out. Backups are stored in
+`data/backups/`; download them and keep copies elsewhere — they contain `secret.key`.
+
+- **Automatic backups:** daily or weekly, keeping the newest *n*. They run after a page request
+  when due. For large installations, or to run at night, use cron / Task Scheduler instead:
+
+  ```sh
+  php bin/pdocu.php backup:create --keep=7      # also: backup:list, backup:restore <file>
+  ```
+
+- **Restore** replaces the data and configuration with the backup; the current state is backed up
+  first (`…-before-restore.zip`). A backup from another server can be uploaded and restored.
+
+Without the admin page: copy `data/` and `config/` — everything is plain files.
+`config/secret.key` decrypts the MFA keys and stored passwords: keep it with the backup.
 
 ## Development
 

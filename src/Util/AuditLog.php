@@ -39,6 +39,60 @@ final class AuditLog
         @file_put_contents($this->file, $line . "\n", FILE_APPEND | LOCK_EX);
     }
 
+    /**
+     * Entries matching the filter, newest first.
+     * @param array{site?:?string,user?:string,event?:string,from?:string,to?:string,text?:string} $f
+     * @return list<array<string,mixed>>
+     */
+    public function query(array $f, int $limit = 500): array
+    {
+        $fh = is_file($this->file) ? @fopen($this->file, 'rb') : false;
+        if ($fh === false) {
+            return [];
+        }
+        $site = $f['site'] ?? null;
+        $user = mb_strtolower(trim((string)($f['user'] ?? '')));
+        $event = trim((string)($f['event'] ?? ''));
+        $from = (string)($f['from'] ?? '');
+        $to = (string)($f['to'] ?? '');
+        $text = mb_strtolower(trim((string)($f['text'] ?? '')));
+        $ring = [];
+        while (($line = fgets($fh)) !== false) {
+            if ($text !== '' && !str_contains(mb_strtolower($line), $text)) {
+                continue;
+            }
+            $e = json_decode($line, true);
+            if (!is_array($e)) {
+                continue;
+            }
+            $day = substr((string)($e['t'] ?? ''), 0, 10);
+            if (($site !== null && ($e['site'] ?? '') !== $site)
+                || ($user !== '' && !str_contains(mb_strtolower((string)($e['user'] ?? '')), $user))
+                || ($event !== '' && !str_starts_with((string)($e['event'] ?? ''), $event))
+                || ($from !== '' && $day < $from) || ($to !== '' && $day > $to)) {
+                continue;
+            }
+            $ring[] = $e;
+            if (count($ring) > $limit * 2) {
+                $ring = array_slice($ring, -$limit);
+            }
+        }
+        fclose($fh);
+        return array_reverse(array_slice($ring, -$limit));
+    }
+
+    /** Event names that occur in the log (for the filter). @return list<string> */
+    public function eventNames(): array
+    {
+        $names = [];
+        foreach ($this->tail(2000) as $e) {
+            $names[(string)($e['event'] ?? '')] = true;
+        }
+        $names = array_keys(array_filter($names, static fn($k) => $k !== '', ARRAY_FILTER_USE_KEY));
+        sort($names);
+        return $names;
+    }
+
     /** @return list<array<string,mixed>> newest first */
     public function tail(int $limit = 100, ?string $site = null): array
     {

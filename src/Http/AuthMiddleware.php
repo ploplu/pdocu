@@ -33,6 +33,31 @@ final class AuthMiddleware implements MiddlewareInterface
         /** @var Translator $translator */
         $translator = $this->c->get(Translator::class);
 
+        // REST API with a token of this site (Admin → API tokens): no session, no cookies needed
+        if (preg_match('#/api/v1(/|$)#', $request->getUri()->getPath())
+            && !($this->c->get('config')['api']['enabled'] ?? true)) {
+            $r = (new \Slim\Psr7\Factory\ResponseFactory())->createResponse(404)->withHeader('Content-Type', 'application/json; charset=utf-8');
+            $r->getBody()->write('{"error":"The API is switched off"}');
+            return $r;
+        }
+        if (preg_match('#/api/v1(/|$)#', $request->getUri()->getPath())
+            && preg_match('/^Bearer\s+(\S+)$/i', $request->getHeaderLine('Authorization'), $m)) {
+            $tok = $ctx->isResolved() ? $this->c->get(\Pdocu\Site\SiteServices::class)->apiTokens($ctx->site())->verify($m[1]) : null;
+            if ($tok === null) {
+                $r = (new \Slim\Psr7\Factory\ResponseFactory())->createResponse(401)
+                    ->withHeader('Content-Type', 'application/json; charset=utf-8')
+                    ->withHeader('WWW-Authenticate', 'Bearer realm="pdocu", error="invalid_token"');
+                $r->getBody()->write('{"error":"Invalid or expired token"}');
+                return $r;
+            }
+            $name = 'api-' . (\Pdocu\Content\PathGuard::slugify($tok['name']) ?: $tok['id']);
+            $apiUser = new \Pdocu\Auth\User($name, '', 'API: ' . $tok['name'], 'api');
+            $apiUser->displayName = 'API: ' . $tok['name'];
+            $apiUser->role = $tok['scope'] === 'write' ? \Pdocu\Auth\Role::EDITOR : \Pdocu\Auth\Role::READER;
+            $apiUser->globalRole = \Pdocu\Auth\Role::PUBLIC;
+            return $handler->handle($request->withAttribute('user', $apiUser)->withAttribute('api_token', $tok));
+        }
+
         $user = $this->c->get(UserResolver::class)->resolve($request);
         if ($user->isLocal()) {
             $account = $this->c->get(\Pdocu\Auth\LocalUserStore::class)->get($user->name);
@@ -50,6 +75,10 @@ final class AuthMiddleware implements MiddlewareInterface
                         ->withHeader('Location', $ctx->basePath() . '/account');
                 }
             }
+        }
+        $sso = $_SESSION['pdocu_sso'] ?? null;
+        if (is_array($sso) && $user->source === 'session' && ($sso['name'] ?? null) === $user->name && ($sso['display'] ?? '') !== '') {
+            $user->displayName = (string)$sso['display'];
         }
         // MFA made mandatory while this person was signed in without it: sign in again
         if (empty($_SESSION['pdocu_mfa_ok']) && \Pdocu\Auth\Mfa::kindOf($user) !== null) {

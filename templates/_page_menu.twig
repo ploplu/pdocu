@@ -1,0 +1,16 @@
+{# "More" menu of a page or folder: copy link, rename / move, delete. Expects: path, is_folder #}
+<details class="menu actions-menu">
+    <summary class="btn" title="{{ t('more_actions') }}" aria-label="{{ t('more_actions') }}">{{ icon('more') }}</summary>
+    <div class="menu-items">
+        <button type="button" data-copy-url data-copied="{{ t('link_copied') }}">{{ icon('link') }} {{ t('copy_link') }}</button>
+        <button type="button" data-print>{{ icon('printer') }} {{ t('print') }}</button>
+        {% if can_move %}<a href="{{ url('move/' ~ path) }}">{{ icon('move') }} {{ t('move_rename') }}</a>{% endif %}
+        {% if can_delete %}
+            <div class="menu-sep"></div>
+            <form method="post" action="{{ url('delete/' ~ path) }}" data-confirm="{{ is_folder ? t('confirm_delete_folder') : t('confirm_delete') }}">
+                <input type="hidden" name="_csrf" value="{{ csrf }}">
+                <button type="submit" class="danger">{{ icon('trash') }} {{ is_folder ? t('delete_folder') : t('delete') }}</button>
+            </form>
+        {% endif %}
+    </div>
+</details>

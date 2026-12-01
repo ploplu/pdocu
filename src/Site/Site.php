@@ -34,6 +34,10 @@ final class Site
     public bool $pdfExport = true;
     /** minimum role to see the page history ('' = everyone who can read the page) */
     public string $historyRole = '';
+    /** changes by editors wait for approval by a site admin */
+    public bool $review = false;
+    /** anonymous page view / search statistics */
+    public bool $stats = true;
 
     public function __construct(public readonly string $id)
     {

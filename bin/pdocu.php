@@ -12,6 +12,11 @@ declare(strict_types=1);
  *   php bin/pdocu.php user:delete <username>
  *   php bin/pdocu.php user:unlock            (clears all sign-in lockouts)
  *   php bin/pdocu.php mfa:list | mfa:reset <account>   (two-step verification; account = local:<name> or ad:<name>)
+ *   php bin/pdocu.php import:file <file|folder> | import:confluence <zip|dir> | import:dokuwiki <zip|dir>
+ *                     [--site=<id>] [--into=folder] [--overwrite] [--dry-run] [--author=name]
+ *   php bin/pdocu.php backup:create [--keep=N] | backup:list | backup:restore <file>
+ *   php bin/pdocu.php git:sync [--site=<id>]   (Git mirror of sites, for cron)
+ *   php bin/pdocu.php trash:purge [--days=90]  (empties old items from the recycle bins)
  *   php bin/pdocu.php cache:clear            (after an update)
  *   php bin/pdocu.php check                  (PHP, extensions, write access)
  *   php bin/pdocu.php update:check | update [--dry-run] [--ref=…] [--force] [--skip-composer] | update:rollback
@@ -282,6 +287,148 @@ switch ($cmd) {
         }
         break;
 
+    case 'backup:create':
+    case 'backup:list':
+    case 'backup:restore':
+        $backup = new Pdocu\Ops\Backup($root, $config);
+        if ($cmd === 'backup:list') {
+            foreach ($backup->all() as $b) {
+                printf("%-50s %10s  %s\n", $b['file'], number_format($b['size'] / 1024 / 1024, 1) . ' MB', date('Y-m-d H:i', $b['at']));
+            }
+            break;
+        }
+        if ($cmd === 'backup:restore') {
+            $name = basename((string)($pos[0] ?? ''));
+            if ($name === '' || $backup->path($name) === null) {
+                fail('give the name of a backup in ' . $backup->dir() . ' (see backup:list)');
+            }
+            $safety = $backup->restore($name);
+            echo "Restored $name. The state before was saved as $safety.\n";
+            break;
+        }
+        $b = $backup->create(!empty($opts['auto']) ? 'auto' : 'manual');
+        echo 'Backup created: ' . $backup->dir() . '/' . $b['file'] . ' (' . number_format($b['size'] / 1024 / 1024, 1) . " MB)\n";
+        if (isset($opts['keep']) && (int)$opts['keep'] > 0) {
+            // with --keep the backup counts as automatic and old automatic ones are removed
+            rename($backup->dir() . '/' . $b['file'], $backup->dir() . '/' . str_replace('.zip', '-auto.zip', $b['file']));
+            $n = $backup->prune((int)$opts['keep']);
+            echo $n > 0 ? "$n older backup(s) removed.\n" : '';
+        }
+        break;
+
+    case 'git:sync':
+        $registry = new Pdocu\Site\SiteRegistry((string)($config['sites_file'] ?? $root . '/config/sites.xml'));
+        $services = new Pdocu\Site\SiteServices($data, $config, Pdocu\App::secrets($root, $config));
+        $only = is_string($opts['site'] ?? null) ? $opts['site'] : null;
+        $any = false;
+        foreach ($registry->all() as $site) {
+            if ($only !== null && $site->id !== $only) {
+                continue;
+            }
+            if (!$services->gitEnabled()) {
+                fail('Git sync is switched off for this installation (Admin → Sign-in & security → Features)');
+            }
+            $git = $services->git($site);
+            if (!$git->settings()['enabled']) {
+                if ($only !== null) {
+                    fail("Git sync is not enabled for site '{$site->id}' (Admin → Git sync)");
+                }
+                continue;
+            }
+            $any = true;
+            $r = $git->run('cli');
+            printf("%-20s %s %s%s\n", $site->id, $r['ok'] ? 'OK  ' : 'FAIL', $r['message'], $r['commit'] !== '' ? ' (' . $r['commit'] . ')' : '');
+        }
+        if (!$any) {
+            echo "No site has Git sync enabled.\n";
+        }
+        break;
+
+    case 'import:file':
+    case 'import:confluence':
+    case 'import:dokuwiki':
+        $src = Pdocu\Util\Paths::norm($pos[0] ?? '');
+        $siteId = strtolower((string)($opts['site'] ?? ''));
+        $registry = new Pdocu\Site\SiteRegistry((string)($config['sites_file'] ?? $root . '/config/sites.xml'));
+        $site = $siteId !== '' ? $registry->get($siteId) : $registry->default();
+        if ($site === null) {
+            fail('--site=<id> of an existing site is required');
+        }
+        if ($src === '' || !file_exists($src)) {
+            fail('give the file or folder to import');
+        }
+        $services = new Pdocu\Site\SiteServices($data, $config, Pdocu\App::secrets($root, $config));
+        $repo = $services->repo($site);
+        $into = is_string($opts['into'] ?? null) ? Pdocu\Content\PathGuard::normalize($opts['into']) : '';
+        $media = new Pdocu\Content\MediaStore($repo, (int)($config['upload_max_bytes'] ?? 10 * 1024 * 1024), (bool)($config['allow_svg'] ?? false),
+            (int)($config['attachments']['max_bytes'] ?? 20 * 1024 * 1024), isset($config['attachments']['types']) ? (array)$config['attachments']['types'] : null);
+        $target = new Pdocu\Import\ImportTarget($repo, $services->writer($site), $media, $into,
+            is_string($opts['author'] ?? null) ? $opts['author'] : 'import', !empty($opts['overwrite']), !empty($opts['dry-run']));
+        $dir = $src;
+        $cleanup = null;
+        if (is_file($src) && strtolower(pathinfo($src, PATHINFO_EXTENSION)) === 'zip' && $cmd !== 'import:file') {
+            $zip = new ZipArchive();
+            if ($zip->open($src) !== true) {
+                fail('not a ZIP file');
+            }
+            $dir = $cleanup = sys_get_temp_dir() . '/pdocu-import-' . bin2hex(random_bytes(4));
+            $zip->extractTo($dir);
+            $zip->close();
+        }
+        try {
+            if ($cmd === 'import:confluence') {
+                (new Pdocu\Import\ConfluenceImporter($dir, $target))->run();
+            } elseif ($cmd === 'import:dokuwiki') {
+                (new Pdocu\Import\DokuWikiImporter($dir, $target))->run();
+            } else {
+                $files = is_dir($src) ? array_merge(...array_map(fn($e) => glob($src . '/*.' . $e) ?: [], ['docx', 'pdf', 'md', 'html', 'htm', 'txt'])) : [$src];
+                $taken = [];
+                foreach ($files as $f) {
+                    $ext = strtolower(pathinfo($f, PATHINFO_EXTENSION));
+                    try {
+                        $doc = match ($ext) {
+                            'docx' => Pdocu\Import\DocumentConverter::docx($f, fn($n, $d) => $target->image($into, $n, $d)),
+                            'pdf' => Pdocu\Import\DocumentConverter::pdf($f),
+                            'html', 'htm' => ['title' => '', 'markdown' => Pdocu\Import\DocumentConverter::htmlToMarkdown((string)file_get_contents($f))],
+                            default => ['title' => '', 'markdown' => (string)file_get_contents($f)],
+                        };
+                        $md = $doc['markdown'];
+                        $title = $doc['title'] !== '' ? $doc['title'] : (preg_match('/^#\s+(.+)$/m', $md, $m) ? trim($m[1]) : pathinfo($f, PATHINFO_FILENAME));
+                        if (!preg_match('/^#\s/', ltrim($md))) {
+                            $md = '# ' . $title . "\n\n" . $md;
+                        }
+                        $target->page($target->freePath($into, $title, $taken), $title, $md);
+                    } catch (Throwable $e) {
+                        $target->report->warn(basename($f) . ': ' . $e->getMessage());
+                    }
+                }
+            }
+        } finally {
+            if ($cleanup !== null) {
+                Pdocu\Util\AtomicFile::removeTree($cleanup);
+            }
+        }
+        $r = $target->report;
+        printf("%s%d pages, %d folders, %d images, %d attachments.\n", !empty($opts['dry-run']) ? '[dry run] would import ' : 'Imported ',
+            $r->pages, $r->folders, $r->media, $r->attachments);
+        if ($r->skipped) {
+            printf("%d existing pages kept (use --overwrite to replace): %s\n", count($r->skipped), implode(', ', array_slice($r->skipped, 0, 20)));
+        }
+        foreach ($r->warnings as $w) {
+            echo "  warning: $w\n";
+        }
+        break;
+
+    case 'trash:purge':
+        $registry = new Pdocu\Site\SiteRegistry((string)($config['sites_file'] ?? $root . '/config/sites.xml'));
+        $services = new Pdocu\Site\SiteServices($data, $config);
+        $days = max(1, (int)($opts['days'] ?? 90));
+        foreach ($registry->all() as $site) {
+            $n = $services->trash($site)->purgeOlderThan($days);
+            echo $n > 0 ? "{$site->id}: $n item(s) older than $days days removed from the recycle bin.\n" : '';
+        }
+        break;
+
     case 'cache:clear':
         // compiled templates and PDF font metrics; both are rebuilt on demand
         foreach (['twig', 'dompdf'] as $c) {
@@ -443,6 +590,13 @@ pdocu command line tool
                        (maintainers: pdocu-<version>.zip with vendor/ for a GitHub release)
   import:typemill <typemill-dir> --site=<id> [--title="…"] [--host=docs.example.com] [--into=folder]
                   [--base-url=https://old-site.example.com] [--author=name] [--overwrite] [--users] [--no-attachments] [--dry-run]
+  import:file <file|folder> | import:confluence <zip|dir> | import:dokuwiki <zip|dir>
+                  [--site=<id>] [--into=folder] [--author=name] [--overwrite] [--dry-run]
+                       (Word .docx, PDF, Markdown, HTML; Confluence HTML export; DokuWiki data/)
+  backup:create [--keep=N] | backup:list | backup:restore <file>
+                       (data and configuration as ZIP in data/backups; --keep for scheduled runs)
+  git:sync [--site=<id>]  (push / sync the sites that have Git sync enabled — for cron)
+  trash:purge [--days=90] (remove old items from the recycle bins)
 
 TXT;
 }

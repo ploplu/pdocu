@@ -128,7 +128,7 @@ final class App
             'config' => $config,
             SiteRegistry::class => fn() => new SiteRegistry((string)($config['sites_file'] ?? $root . '/config/sites.xml')),
             SiteContext::class => fn(C $c) => new SiteContext($c->get(SiteRegistry::class), $basePath),
-            SiteServices::class => fn() => new SiteServices($data, $config),
+            SiteServices::class => fn() => new SiteServices($data, $config, self::secrets($root, $config)),
             Settings::class => fn() => new Settings((string)($config['settings_file'] ?? $root . '/config/settings.json'), $config),
             AuditLog::class => fn() => new AuditLog($data . '/audit.log'),
             PdfLayoutStore::class => fn() => new PdfLayoutStore(
@@ -146,13 +146,23 @@ final class App
                 !($config['attachments']['enabled'] ?? true) ? []
                     : (isset($config['attachments']['types']) ? (array)$config['attachments']['types'] : null)),
             Translator::class => fn() => new Translator($root . '/lang', $config['languages'] ?? ['en'], $config['default_lang'] ?? 'en'),
-            MarkdownRenderer::class => fn() => new MarkdownRenderer(),
-            WebLinkResolver::class => fn(C $c) => new WebLinkResolver($link($c)),
+            MarkdownRenderer::class => fn(C $c) => new MarkdownRenderer(
+                fn(string $key): string => $c->get(Translator::class)->t($key),
+                fn(string $name): ?string => $c->get(SiteServices::class)->snippets($site($c))->get($name)),
+            \Pdocu\Render\Diagrams::class => fn(C $c) => new \Pdocu\Render\Diagrams($data . '/cache/diagrams',
+                (string)$c->get(Settings::class)->get('plantuml_server')),
+            WebLinkResolver::class => fn(C $c) => new WebLinkResolver($link($c), $c->get(\Pdocu\Render\Diagrams::class), $basePath),
             UserResolver::class => fn() => new UserResolver($config['auth'] ?? []),
             RoleResolver::class => fn() => new RoleResolver(
                 RoleConfig::load($config['roles_file']),
-                !empty($config['ldap']['enabled']) ? new LdapGroupProvider($config['ldap']) : null
+                // groups from single sign-on (session), else from the directory
+                new \Pdocu\Auth\SsoGroupProvider(!empty($config['ldap']['enabled']) ? new LdapGroupProvider($config['ldap']) : null)
             ),
+            \Pdocu\Auth\Oidc::class => fn() => new \Pdocu\Auth\Oidc((array)($config['oidc'] ?? []), $data . '/cache/oidc'),
+            \Pdocu\Auth\Saml::class => fn() => new \Pdocu\Auth\Saml((array)($config['saml'] ?? []), $data . '/auth/saml-requests.json'),
+            \Pdocu\Controller\SsoController::class => fn(C $c) => new \Pdocu\Controller\SsoController($basePath,
+                $c->get(\Pdocu\Auth\Oidc::class), $c->get(\Pdocu\Auth\Saml::class), $c->get(UserResolver::class),
+                $c->get(Translator::class), $config),
             TreeBuilder::class => fn(C $c) => new TreeBuilder($c->get(PageRepository::class), $c->get(Acl::class)),
             Twig::class => function (C $c) use ($root, $config, $data) {
                 $twig = Twig::create($root . '/templates', [
@@ -175,10 +185,30 @@ final class App
 
             PageController::class => fn(C $c) => new PageController($link($c), $c->get(PageRepository::class), $c->get(Acl::class),
                 $c->get(View::class), $c->get(MarkdownRenderer::class), $c->get(WebLinkResolver::class), $c->get(LockManager::class),
-                $c->get(SearchIndex::class), $c->get(Translator::class), $c->get(PdfLayoutStore::class)),
+                $c->get(SearchIndex::class), $c->get(Translator::class), $c->get(PdfLayoutStore::class),
+                $c->get(SiteContext::class), $c->get(SiteServices::class)),
+            \Pdocu\Controller\ReviewController::class => fn(C $c) => new \Pdocu\Controller\ReviewController($c->get(SiteContext::class),
+                $c->get(SiteServices::class), $c->get(Acl::class), $c->get(View::class), $c->get(MarkdownRenderer::class),
+                $c->get(WebLinkResolver::class), $c->get(Translator::class)),
+            \Pdocu\Controller\ContentAdminController::class => fn(C $c) => new \Pdocu\Controller\ContentAdminController(
+                $c->get(SiteContext::class), $c->get(SiteServices::class), $c->get(Acl::class), $c->get(View::class), $c->get(Translator::class)),
+            \Pdocu\Controller\AuditController::class => fn(C $c) => new \Pdocu\Controller\AuditController($c->get(SiteContext::class),
+                $c->get(View::class), $c->get(Translator::class), $c->get(AuditLog::class)),
+            \Pdocu\Controller\ApiController::class => fn(C $c) => new \Pdocu\Controller\ApiController($c->get(SiteContext::class),
+                $c->get(SiteServices::class), $c->get(Acl::class), $c->get(MarkdownRenderer::class), $c->get(WebLinkResolver::class),
+                $c->get(Translator::class), $c->get(View::class)),
+            \Pdocu\Ops\Backup::class => fn() => new \Pdocu\Ops\Backup($root, $config),
+            \Pdocu\Controller\BackupController::class => fn(C $c) => new \Pdocu\Controller\BackupController($c->get(SiteContext::class),
+                $c->get(View::class), $c->get(Translator::class), $c->get(\Pdocu\Ops\Backup::class)),
+            \Pdocu\Controller\GitController::class => fn(C $c) => new \Pdocu\Controller\GitController($c->get(SiteContext::class),
+                $c->get(SiteServices::class), $c->get(View::class), $c->get(Translator::class), (string)($config['updater']['git'] ?? 'git')),
+            \Pdocu\Controller\ImportController::class => fn(C $c) => new \Pdocu\Controller\ImportController($c->get(SiteContext::class),
+                $c->get(SiteServices::class), $c->get(Acl::class), $c->get(View::class), $c->get(Translator::class), $c->get(MediaStore::class)),
+            \Pdocu\Controller\DiagramController::class => fn(C $c) => new \Pdocu\Controller\DiagramController($c->get(\Pdocu\Render\Diagrams::class)),
             EditController::class => fn(C $c) => new EditController($link($c), $c->get(PageRepository::class), $c->get(Acl::class),
                 $c->get(View::class), $c->get(WebLinkResolver::class), $c->get(LockManager::class), $c->get(HistoryStore::class),
-                $c->get(SearchIndex::class), $c->get(Translator::class), (int)($config['lock_ttl'] ?? 900), $c->get(MediaStore::class)),
+                $c->get(SearchIndex::class), $c->get(Translator::class), (int)($config['lock_ttl'] ?? 900), $c->get(MediaStore::class),
+                $c->get(SiteContext::class), $c->get(SiteServices::class)),
             MediaController::class => fn(C $c) => new MediaController($link($c), $c->get(PageRepository::class), $c->get(MediaStore::class),
                 $c->get(Acl::class), $c->get(WebLinkResolver::class), $c->get(Translator::class)),
             HistoryController::class => fn(C $c) => new HistoryController($link($c), $c->get(PageRepository::class), $c->get(HistoryStore::class),
@@ -240,6 +270,7 @@ final class App
         ]);
         $container = $builder->build();
         AuditLog::setDefault($container->get(AuditLog::class));
+        self::afterResponse($container);
 
         AppFactory::setContainer($container);
         $app = AppFactory::create();
@@ -271,6 +302,46 @@ final class App
         return $app;
     }
 
+    /**
+     * Work done after the response was sent: Git sync of sites changed in this request
+     * (auto = save) and the scheduled backup when it is due.
+     */
+    private static function afterResponse(\Psr\Container\ContainerInterface $c): void
+    {
+        if (PHP_SAPI === 'cli') {
+            return;
+        }
+        register_shutdown_function(static function () use ($c) {
+            $sites = $c->get(SiteServices::class)->gitEnabled() ? \Pdocu\Ops\GitSync::dirtySites() : [];
+            $backup = $c->get(\Pdocu\Ops\Backup::class);
+            if ($sites === [] && !$backup->isDue()) {
+                return;
+            }
+            if (function_exists('fastcgi_finish_request')) {
+                @fastcgi_finish_request();
+            }
+            ignore_user_abort(true);
+            @set_time_limit(600);
+            try {
+                $registry = $c->get(SiteRegistry::class);
+                foreach ($sites as $id) {
+                    $site = $registry->get($id);
+                    if ($site !== null) {
+                        $r = $c->get(SiteServices::class)->git($site)->run('save');
+                        if (!$r['ok']) {
+                            AuditLog::default()?->write('git.failed', 'system', $id, ['message' => mb_substr($r['message'], 0, 300)]);
+                        }
+                    }
+                }
+                if (($f = $backup->runIfDue()) !== null) {
+                    AuditLog::default()?->write('backup.auto', 'system', '', ['file' => $f]);
+                }
+            } catch (\Throwable) {
+                // never break a finished request
+            }
+        });
+    }
+
     private static function routes(SlimApp $app): void
     {
         $app->get('/', [PageController::class, 'home']);
@@ -287,6 +358,19 @@ final class App
         $app->post('/api/media', [MediaController::class, 'upload']);
         $app->get('/media/{path:.+}', [MediaController::class, 'serve']);
 
+        $app->get('/move/{path:.+}', [PageController::class, 'moveForm']);
+        $app->post('/move/{path:.+}', [PageController::class, 'move']);
+        $app->get('/review', [\Pdocu\Controller\ReviewController::class, 'index']);
+        $app->get('/review/{path:.+}', [\Pdocu\Controller\ReviewController::class, 'show']);
+        $app->post('/review/approve/{path:.+}', [\Pdocu\Controller\ReviewController::class, 'approve']);
+        $app->post('/review/reject/{path:.+}', [\Pdocu\Controller\ReviewController::class, 'reject']);
+        $app->get('/diagram/{id:[0-9a-f]{64}}.svg', [\Pdocu\Controller\DiagramController::class, 'svg']);
+
+        $app->get('/api/v1/pages', [\Pdocu\Controller\ApiController::class, 'pages']);
+        $app->get('/api/v1/pages/{path:.+}', [\Pdocu\Controller\ApiController::class, 'page']);
+        $app->put('/api/v1/pages/{path:.+}', [\Pdocu\Controller\ApiController::class, 'put']);
+        $app->get('/api/v1/search', [\Pdocu\Controller\ApiController::class, 'search']);
+
         $app->get('/history[/{path:.*}]', [HistoryController::class, 'index']);
         $app->post('/restore[/{path:.*}]', [HistoryController::class, 'restore']);
 
@@ -295,6 +379,11 @@ final class App
 
         $app->get('/signin', [AuthController::class, 'signinForm']);
         $app->post('/signin', [AuthController::class, 'signin']);
+        $app->get('/signin/oidc', [\Pdocu\Controller\SsoController::class, 'oidcStart']);
+        $app->get('/signin/oidc/callback', [\Pdocu\Controller\SsoController::class, 'oidcCallback']);
+        $app->get('/signin/saml', [\Pdocu\Controller\SsoController::class, 'samlStart']);
+        $app->post('/saml/acs', [\Pdocu\Controller\SsoController::class, 'samlAcs']);
+        $app->get('/saml/metadata', [\Pdocu\Controller\SsoController::class, 'samlMetadata']);
         $app->get('/signin/mfa', [AuthController::class, 'mfaForm']);
         $app->post('/signin/mfa', [AuthController::class, 'mfaVerify']);
         $app->get('/account/mfa', [AuthController::class, 'mfaSetup']);
@@ -351,6 +440,27 @@ final class App
             $g->post('/links/create', [\Pdocu\Controller\MagicLinkController::class, 'create']);
             $g->post('/links/revoke', [\Pdocu\Controller\MagicLinkController::class, 'revoke']);
             $g->post('/links/delete', [\Pdocu\Controller\MagicLinkController::class, 'delete']);
+            $g->get('/trash', [\Pdocu\Controller\ContentAdminController::class, 'trash']);
+            $g->post('/trash', [\Pdocu\Controller\ContentAdminController::class, 'trashAction']);
+            $g->get('/templates', [\Pdocu\Controller\ContentAdminController::class, 'blocksIndex']);
+            $g->get('/templates/edit', [\Pdocu\Controller\ContentAdminController::class, 'blockForm']);
+            $g->post('/templates/save', [\Pdocu\Controller\ContentAdminController::class, 'blockSave']);
+            $g->post('/templates/delete', [\Pdocu\Controller\ContentAdminController::class, 'blockDelete']);
+            $g->get('/replace', [\Pdocu\Controller\ContentAdminController::class, 'replaceForm']);
+            $g->post('/replace', [\Pdocu\Controller\ContentAdminController::class, 'replaceApply']);
+            $g->get('/reports', [\Pdocu\Controller\ContentAdminController::class, 'reports']);
+            $g->post('/reports/media', [\Pdocu\Controller\ContentAdminController::class, 'deleteMedia']);
+            $g->get('/audit', [\Pdocu\Controller\AuditController::class, 'site']);
+            $g->get('/audit/all', [\Pdocu\Controller\AuditController::class, 'all']);
+            $g->get('/api', [\Pdocu\Controller\ApiController::class, 'tokens']);
+            $g->post('/api', [\Pdocu\Controller\ApiController::class, 'tokenAction']);
+            $g->get('/backups', [\Pdocu\Controller\BackupController::class, 'index']);
+            $g->post('/backups', [\Pdocu\Controller\BackupController::class, 'action']);
+            $g->get('/backups/download', [\Pdocu\Controller\BackupController::class, 'download']);
+            $g->get('/git', [\Pdocu\Controller\GitController::class, 'index']);
+            $g->post('/git', [\Pdocu\Controller\GitController::class, 'action']);
+            $g->get('/import', [\Pdocu\Controller\ImportController::class, 'form']);
+            $g->post('/import', [\Pdocu\Controller\ImportController::class, 'import']);
             $g->get('', [AdminController::class, 'index']);
             $g->post('/reindex', [AdminController::class, 'reindex']);
             $g->post('/unlock', [AdminController::class, 'unlock']);

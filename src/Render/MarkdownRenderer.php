@@ -24,15 +24,26 @@ final class MarkdownRenderer
 {
     private HtmlSanitizer $sanitizer;
 
-    public function __construct()
+    public const CALLOUTS = ['NOTE', 'TIP', 'IMPORTANT', 'WARNING', 'CAUTION'];
+
+    /** @var (callable(string):string)|null translations (callout titles, "Contents") */
+    private $label;
+    /** @var (callable(string):?string)|null text of a reusable snippet by name */
+    private $snippet;
+
+    public function __construct(?callable $label = null, ?callable $snippet = null)
     {
+        $this->label = $label;
+        $this->snippet = $snippet;
         $config = (new HtmlSanitizerConfig())
             ->allowSafeElements()
             ->allowRelativeLinks()
             ->allowRelativeMedias()
             ->allowLinkSchemes(['http', 'https', 'mailto'])
             ->allowMediaSchemes(['http', 'https', 'data', 'file'])
-            ->allowAttribute('class', ['code', 'pre', 'span', 'div', 'li', 'ul', 'td', 'th', 'table'])
+            ->allowAttribute('class', ['code', 'pre', 'span', 'div', 'li', 'ul', 'td', 'th', 'table', 'blockquote', 'p', 'a', 'img'])
+            ->allowAttribute('aria-hidden', ['a'])
+            ->allowAttribute('loading', ['img'])
             ->allowAttribute('id', ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'])
             ->allowAttribute('align', ['td', 'th'])
             ->allowElement('input', ['type', 'checked', 'disabled'])
@@ -43,11 +54,17 @@ final class MarkdownRenderer
     }
 
     /**
+     * Options: anchors = "#" permalink next to every heading (web view).
+     * Diagrams: ```mermaid blocks are drawn in the browser; ```plantuml blocks become an image
+     * when the link resolver offers diagramUrl() (a PlantUML server is configured).
+     *
+     * @param array{anchors?:bool} $opts
      * @return array{html:string,toc:list<array{level:int,id:string,text:string}>}
      */
-    public function render(string $markdown, string $folder, LinkResolver $links): array
+    public function render(string $markdown, string $folder, LinkResolver $links, array $opts = []): array
     {
         $toc = [];
+        $markdown = $this->expandSnippets($markdown);
         $env = new Environment([
             'html_input' => 'allow',          // sanitized afterwards
             // file:/data: image URLs are needed for exports; the HTML sanitizer below
@@ -79,7 +96,104 @@ final class MarkdownRenderer
             }
         });
         $html = (string)(new MarkdownConverter($env))->convert($markdown);
+        $html = $this->callouts($html);
+        $html = $this->diagrams($html, $links);
+        $html = $this->tocPlaceholder($html, $toc);
+        if ($opts['anchors'] ?? false) {
+            $html = preg_replace_callback('#<h([1-6]) id="([^"]+)">(.*?)</h\1>#s', static fn($m) =>
+                '<h' . $m[1] . ' id="' . $m[2] . '">' . $m[3] . '<a class="heading-anchor" href="#' . $m[2] . '" aria-hidden="true">#</a></h' . $m[1] . '>',
+                $html) ?? $html;
+        }
         return ['html' => $this->sanitizer->sanitize($html), 'toc' => $toc];
+    }
+
+    private function t(string $key, string $fallback): string
+    {
+        if ($this->label === null) {
+            return $fallback;
+        }
+        $v = ($this->label)($key);
+        return $v !== '' && $v !== $key ? $v : $fallback;
+    }
+
+    /** Lines "{{snippet name}}" (outside code blocks) are replaced by the snippet's text. */
+    public function expandSnippets(string $markdown, array $seen = []): string
+    {
+        if ($this->snippet === null || count($seen) > 3 || !str_contains($markdown, '{{')) {
+            return $markdown;
+        }
+        $out = [];
+        $fence = null;
+        foreach (explode("\n", $markdown) as $line) {
+            if ($fence === null && preg_match('/^ {0,3}(`{3,}|~{3,})/', $line, $m)) {
+                $fence = $m[1];
+            } elseif ($fence !== null && preg_match('/^ {0,3}' . preg_quote($fence[0], '/') . '{' . strlen($fence) . ',}\s*$/', $line)) {
+                $fence = null;
+            } elseif ($fence === null && preg_match('/^ {0,3}\{\{\s*snippet[:\s]\s*([a-z0-9][a-z0-9_-]*)\s*\}\}\s*$/', $line, $m)
+                && !in_array($m[1], $seen, true)) {
+                $text = ($this->snippet)($m[1]);
+                $line = $text === null
+                    ? "> [!CAUTION]\n> " . $this->t('snippet_missing', 'Snippet not found') . ': ' . $m[1]
+                    : rtrim($this->expandSnippets(str_replace(["\r\n", "\r"], "\n", $text), [...$seen, $m[1]]));
+            }
+            $out[] = $line;
+        }
+        return implode("\n", $out);
+    }
+
+    /** GitHub style callouts: "> [!NOTE]", "> [!TIP]", "> [!IMPORTANT]", "> [!WARNING]", "> [!CAUTION]". */
+    private function callouts(string $html): string
+    {
+        $html = preg_replace_callback('#<blockquote>\s*<p>\[!(' . implode('|', self::CALLOUTS) . ')\][ \t]*(?:\n|<br\s*/?>\s*)?#i', function ($m) {
+            $type = strtolower($m[1]);
+            return '<blockquote class="callout callout-' . $type . '"><p class="callout-title">'
+                . htmlspecialchars($this->t('callout_' . $type, ucfirst($type))) . '</p><p>';
+        }, $html) ?? $html;
+        return str_replace('<p></p>', '', $html);
+    }
+
+    private function diagrams(string $html, LinkResolver $links): string
+    {
+        $html = preg_replace('#<pre><code class="language-mermaid">(.*?)</code></pre>#s', '<pre class="mermaid">$1</pre>', $html) ?? $html;
+        if (method_exists($links, 'diagramUrl')) {
+            $html = preg_replace_callback('#<pre><code class="language-(?:plantuml|puml)">(.*?)</code></pre>#s', static function ($m) use ($links) {
+                $url = $links->diagramUrl(html_entity_decode($m[1], ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+                return $url === null ? $m[0]
+                    : '<p class="diagram"><img class="diagram-plantuml" src="' . htmlspecialchars($url) . '" alt="PlantUML" loading="lazy"></p>';
+            }, $html) ?? $html;
+        }
+        return $html;
+    }
+
+    /** A paragraph with only [TOC] (or [[toc]]) becomes a table of contents of the page. */
+    private function tocPlaceholder(string $html, array $toc): string
+    {
+        $re = '#<p>\s*\[\[?_?toc_?\]?\]\s*</p>#i';
+        if (!preg_match($re, $html)) {
+            return $html;
+        }
+        $items = array_values(array_filter($toc, static fn($h) => $h['level'] >= 2 && $h['level'] <= 4));
+        $list = '';
+        if ($items !== []) {
+            $min = min(array_column($items, 'level'));
+            $level = $min;
+            $list = '<ul>';
+            foreach ($items as $i => $h) {
+                $l = $h['level'];
+                if ($i > 0) {
+                    if ($l > $level) {
+                        $list .= str_repeat('<ul><li>', $l - $level - 1) . '<ul>';
+                    } else {
+                        $list .= '</li>' . str_repeat('</ul></li>', $level - $l);
+                    }
+                }
+                $level = $l;
+                $list .= '<li><a href="#' . htmlspecialchars($h['id']) . '">' . htmlspecialchars($h['text']) . '</a>';
+            }
+            $list .= '</li>' . str_repeat('</ul></li>', $level - $min) . '</ul>';
+        }
+        $box = '<div class="toc-inline"><p class="toc-title">' . htmlspecialchars($this->t('toc', 'Contents')) . '</p>' . $list . '</div>';
+        return preg_replace($re, addcslashes($box, '\\$'), $html, 1) ?? $html;
     }
 
     private static function isExternal(string $url): bool

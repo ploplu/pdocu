@@ -68,6 +68,33 @@ final class HistoryStore
         return [$md, Descriptor::fromXml(AtomicFile::read($base . '.xml') ?? '')];
     }
 
+    /**
+     * Moves the history of a page — or of every page below a folder — to a new path.
+     * Existing history at the target (a page deleted there earlier) is kept apart.
+     */
+    public function rename(string $from, string $to, bool $folder = false): void
+    {
+        $from = PathGuard::normalize($from);
+        $to = PathGuard::normalize($to);
+        $moves = [];
+        foreach ($this->allPaths() as $p) {
+            if ($p === $from && !$folder) {
+                $moves[$p] = $to;
+            } elseif ($folder && ($p === $from . '/' . 'index' || str_starts_with($p, $from . '/'))) {
+                $moves[$p] = $to . substr($p, strlen($from));
+            }
+        }
+        foreach ($moves as $a => $b) {
+            $src = $this->pageDir($a);
+            $dst = $this->pageDir($b);
+            if (is_dir($dst)) {
+                // keep the older history of the target under a "~old-<date>" name
+                @rename($dst, $dst . '~old-' . date('Ymd-His'));
+            }
+            @rename($src, $dst);
+        }
+    }
+
     /** @return list<string> page paths that have history */
     public function allPaths(): array
     {

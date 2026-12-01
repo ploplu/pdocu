@@ -21,7 +21,8 @@ use Slim\Exception\HttpNotFoundException;
 final class SiteMiddleware implements MiddlewareInterface
 {
     /** routes that work without a site */
-    private const GLOBAL_ROUTES = ['/start', '/search', '/login', '/login/', '/logout', '/signin', '/signin/mfa', '/account', '/account/preferences', '/account/mfa', '/account/mfa/disable', '/account/mfa/recovery', '/setup', '/setup/code'];
+    private const GLOBAL_ROUTES = ['/start', '/search', '/login', '/login/', '/logout', '/signin', '/signin/mfa', '/account', '/account/preferences', '/account/mfa', '/account/mfa/disable', '/account/mfa/recovery', '/setup', '/setup/code',
+        '/signin/oidc', '/signin/oidc/callback', '/signin/saml', '/saml/acs', '/saml/metadata'];
 
     public function __construct(
         private readonly SiteContext $ctx,
@@ -67,7 +68,8 @@ final class SiteMiddleware implements MiddlewareInterface
             $request = $request->withUri($uri->withPath($base . $m[2]));
         } elseif ($site = $registry->default()) {
             $this->ctx->set($site, '', 'default');
-        } elseif (!in_array($rel, self::GLOBAL_ROUTES, true) && !preg_match('#^/admin/(sites|settings|security|pdf|superadmins|users|update)(/|$)#', $rel) && !str_starts_with($rel, '/theme/')) {
+        } elseif (!in_array($rel, self::GLOBAL_ROUTES, true) && !preg_match('#^/admin/(sites|settings|security|pdf|superadmins|users|update|backups|audit/all)(/|$)#', $rel)
+            && !str_starts_with($rel, '/theme/') && !str_starts_with($rel, '/diagram/')) {
             return $this->responses->createResponse(302)->withHeader('Location', $base . '/start');
         }
 

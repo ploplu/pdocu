@@ -1,23 +1,37 @@
-{# expects: active. Two groups: the current site (its admins) and the whole installation (superadmins). #}
+{# expects: active. Two groups: the current site (its admins) and the whole installation (superadmins).
+   One group is shown at a time; the "This site" / "General" buttons in the top bar switch between them. #}
+{% set general_pages = ['sites', 'users', 'superadmins', 'security', 'settings', 'pdf', 'backups', 'audit_all', 'update'] %}
+{% set show_site = admin_site and is_admin %}
+{% set show_general = is_superadmin %}
+{% set in_general = show_general and (active in general_pages or not show_site) %}
 <nav class="admin-nav" aria-label="{{ t('admin') }}">
-    {% if admin_site and is_admin %}
+    {% if show_site and not in_general %}
         <div class="admin-nav-group">
-            <span class="admin-nav-label">{{ icon('book') }} {{ multi_site ? t('admin_this_site', {'site': admin_site.title()}) : t('admin_site') }}</span>
             <a href="{{ url('admin') }}" class="{{ active == 'site' ? 'active' : '' }}">{{ icon('activity') }} {{ t('admin_overview') }}</a>
             <a href="{{ url('admin/site') }}" class="{{ active == 'site_settings' ? 'active' : '' }}">{{ icon('settings') }} {{ t('site_settings') }}</a>
             <a href="{{ url('admin/site/roles') }}" class="{{ active == 'site_roles' ? 'active' : '' }}">{{ icon('users') }} {{ t('site_roles') }}</a>
             <a href="{{ url('admin/links') }}" class="{{ active == 'links' ? 'active' : '' }}">{{ icon('external') }} {{ t('guest_links') }}</a>
+            <a href="{{ url('admin/templates') }}" class="{{ active == 'blocks' ? 'active' : '' }}">{{ icon('file') }} {{ t('templates_snippets') }}</a>
+            <a href="{{ url('admin/replace') }}" class="{{ active == 'replace' ? 'active' : '' }}">{{ icon('replace') }} {{ t('find_replace') }}</a>
+            <a href="{{ url('admin/import') }}" class="{{ active == 'import' ? 'active' : '' }}">{{ icon('upload') }} {{ t('import') }}</a>
+            <a href="{{ url('admin/reports') }}" class="{{ active == 'reports' ? 'active' : '' }}">{{ icon('bar-chart') }} {{ t('reports') }}</a>
+            <a href="{{ url('review') }}" class="{{ active == 'review' ? 'active' : '' }}">{{ icon('inbox') }} {{ t('reviews') }}</a>
+            <a href="{{ url('admin/trash') }}" class="{{ active == 'trash' ? 'active' : '' }}">{{ icon('trash') }} {{ t('trash') }}</a>
+            {% if api_enabled %}<a href="{{ url('admin/api') }}" class="{{ active == 'api' ? 'active' : '' }}">{{ icon('code') }} {{ t('api_tokens') }}</a>{% endif %}
+            <a href="{{ url('admin/audit') }}" class="{{ active == 'audit' ? 'active' : '' }}">{{ icon('list') }} {{ t('audit_log') }}</a>
+            {% if is_superadmin and git_enabled %}<a href="{{ url('admin/git') }}" class="{{ active == 'git' ? 'active' : '' }}">{{ icon('git') }} {{ t('git_sync') }}</a>{% endif %}
         </div>
     {% endif %}
-    {% if is_superadmin %}
+    {% if in_general %}
         <div class="admin-nav-group">
-            <span class="admin-nav-label">{{ icon('globe') }} {{ t('admin_general') }}</span>
             <a href="{{ root_url('admin/sites') }}" class="{{ active == 'sites' ? 'active' : '' }}">{{ icon('layers') }} {{ t('manage_sites') }}</a>
             <a href="{{ root_url('admin/users') }}" class="{{ active == 'users' ? 'active' : '' }}">{{ icon('user') }} {{ t('local_users') }}</a>
             <a href="{{ root_url('admin/superadmins') }}" class="{{ active == 'superadmins' ? 'active' : '' }}">{{ icon('key') }} {{ t('superadmins') }}</a>
             <a href="{{ root_url('admin/security') }}" class="{{ active == 'security' ? 'active' : '' }}">{{ icon('shield') }} {{ t('signin_security') }}</a>
             <a href="{{ root_url('admin/settings') }}" class="{{ active == 'settings' ? 'active' : '' }}">{{ icon('palette') }} {{ t('appearance') }}</a>
             <a href="{{ root_url('admin/pdf') }}" class="{{ active == 'pdf' ? 'active' : '' }}">{{ icon('printer') }} {{ t('pdf_layouts') }}</a>
+            <a href="{{ root_url('admin/backups') }}" class="{{ active == 'backups' ? 'active' : '' }}">{{ icon('database') }} {{ t('backups') }}</a>
+            <a href="{{ root_url('admin/audit/all') }}" class="{{ active == 'audit_all' ? 'active' : '' }}">{{ icon('list') }} {{ t('audit_log') }}</a>
             <a href="{{ root_url('admin/update') }}" class="{{ active == 'update' ? 'active' : '' }}">{{ icon('download') }} {{ t('update') }}</a>
         </div>
     {% endif %}

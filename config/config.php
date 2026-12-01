@@ -129,6 +129,18 @@ return [
         'enabled' => true,
     ],
 
+    // REST API (/api/v1 with per-site tokens). false = the API answers 404 and the
+    // API tokens page is hidden. Also switchable in Admin → Sign-in & security.
+    'api' => [
+        'enabled' => true,
+    ],
+
+    // Git sync of sites (Admin → Git sync). false = no sync runs (web, after saving, CLI)
+    // and the page is hidden. Also switchable in Admin → Sign-in & security.
+    'git_sync' => [
+        'enabled' => true,
+    ],
+
     'ldap' => [
         // enabled = read AD groups for the role mapping; login = AD username + password on the sign-in form
         'enabled' => false,

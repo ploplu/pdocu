@@ -32,6 +32,26 @@ final class SecuritySettings
         'ad.user_filter' => [['ldap', 'user_filter'], 'string', 0, 500],
         'ad.nested' => [['ldap', 'nested'], 'bool'],
 
+        'oidc.enabled' => [['oidc', 'enabled'], 'bool'],
+        'oidc.label' => [['oidc', 'label'], 'string', 0, 60],
+        'oidc.issuer' => [['oidc', 'issuer'], 'string', 0, 300],
+        'oidc.client_id' => [['oidc', 'client_id'], 'string', 0, 300],
+        'oidc.client_secret' => [['oidc', 'client_secret'], 'secret', 0, 500],
+        'oidc.scopes' => [['oidc', 'scopes'], 'string', 0, 300],
+        'oidc.username_claim' => [['oidc', 'username_claim'], 'string', 0, 100],
+        'oidc.groups_claim' => [['oidc', 'groups_claim'], 'string', 0, 100],
+        'oidc.strip_domain' => [['oidc', 'strip_domain'], 'bool'],
+
+        'saml.enabled' => [['saml', 'enabled'], 'bool'],
+        'saml.label' => [['saml', 'label'], 'string', 0, 60],
+        'saml.idp_entity_id' => [['saml', 'idp_entity_id'], 'string', 0, 300],
+        'saml.idp_sso_url' => [['saml', 'idp_sso_url'], 'string', 0, 500],
+        'saml.idp_cert' => [['saml', 'idp_cert'], 'cert', 0, 20000],
+        'saml.username_attr' => [['saml', 'username_attr'], 'string', 0, 200],
+        'saml.groups_attr' => [['saml', 'groups_attr'], 'string', 0, 200],
+        'saml.strip_domain' => [['saml', 'strip_domain'], 'bool'],
+        'sso.base_url' => [['sso', 'base_url'], 'string', 0, 300],
+
         'mfa.mode' => [['mfa', 'mode'], 'enum', ['off', 'optional', 'admins', 'all']],
 
         'pw.min_length' => [['local_users', 'min_password_length'], 'int', 8, 128],
@@ -45,6 +65,9 @@ final class SecuritySettings
         'sec.allow_svg' => [['allow_svg'], 'bool'],
         'sec.hsts' => [['security', 'hsts_max_age'], 'hsts'],
         'sec.trusted_hosts' => [['security', 'trusted_hosts'], 'hosts'],
+
+        'feature.api' => [['api', 'enabled'], 'bool'],
+        'feature.git' => [['git_sync', 'enabled'], 'bool'],
     ];
 
     private array $values = [];
@@ -128,6 +151,9 @@ final class SecuritySettings
                     if ($s !== '' && strlen($s) <= $def[3]) {
                         $this->values[$key] = $this->secrets !== null ? $this->secrets->encrypt($s) : $s;
                     }
+                    break;
+                case 'cert':
+                    $this->values[$key] = mb_substr(\Pdocu\Auth\Saml::cleanCert((string)$raw), 0, $def[3]);
                     break;
                 case 'hsts':
                     $this->values[$key] = $raw ? 31536000 : 0;

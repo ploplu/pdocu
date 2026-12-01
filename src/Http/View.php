@@ -41,7 +41,8 @@ final class View
         $active = (string)($data['active_path'] ?? '');
         $withSite = $this->sites->isResolved() && !($data['no_site'] ?? false);
         $formLogin = (bool)($this->config['local_users']['enabled'] ?? true)
-            || (!empty($this->config['ldap']['login']) && function_exists('ldap_connect'));
+            || (!empty($this->config['ldap']['login']) && function_exists('ldap_connect'))
+            || !empty($this->config['oidc']['enabled']) || !empty($this->config['saml']['enabled']);
         $settings = $this->c->get(\Pdocu\Settings\Settings::class);
         $isolated = $this->sites->isHostBound();
         $theme = $this->theme($req, $user, $settings);
@@ -62,6 +63,9 @@ final class View
             'is_editor' => $user->hasRole('editor'),
             'is_admin' => $user->hasRole('admin'),
             'is_superadmin' => $user->isSuperadmin(),
+            // global switches (Admin → Sign-in & security → Features)
+            'api_enabled' => (bool)($this->config['api']['enabled'] ?? true),
+            'git_enabled' => (bool)($this->config['git_sync']['enabled'] ?? true),
             'csrf' => CsrfMiddleware::token(),
             'lang' => $this->translator->lang(),
             'languages' => $this->translator->languages(),
@@ -80,6 +84,9 @@ final class View
             // sign-in form (local accounts / AD) → sign-in page offering all methods, else straight to /login/
             'signin_path' => $formLogin ? 'signin' : 'login/',
             'flash' => $this->takeFlash(),
+            // review queue (site setting): editors and admins see how many changes are waiting
+            'review_count' => $withSite && $this->sites->site()->review && $user->hasRole('editor')
+                ? $this->c->get(\Pdocu\Site\SiteServices::class)->review($this->sites->site())->count() : null,
             // magic link on the current site (only shown to visitors without an account)
             'guest_access' => $withSite ? ($user->grants[$this->sites->site()->id] ?? null) : null,
             // footer: version number for everyone (config show_version), the exact commit only for admins

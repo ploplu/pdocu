@@ -37,6 +37,8 @@ final class EditController extends BaseController
         private readonly Translator $t,
         private readonly int $lockTtl,
         private readonly \Pdocu\Content\MediaStore $media,
+        private readonly ?\Pdocu\Site\SiteContext $ctx = null,
+        private readonly ?\Pdocu\Site\SiteServices $svc = null,
     ) {
         parent::__construct($basePath);
     }
@@ -74,7 +76,24 @@ final class EditController extends BaseController
             $d->title = $title !== '' ? $title : ($path === PageRepository::INDEX || PathGuard::basename($path) === PageRepository::INDEX
                 ? $this->repo->titleOf(PathGuard::parent($path))
                 : ucfirst(str_replace(['-', '_'], ' ', PathGuard::basename($path))));
-            $page = new Page($path, "# {$d->title}\n\n", $d);
+            $text = "# {$d->title}\n\n";
+            $tpl = is_string($q['template'] ?? null) ? $q['template'] : '';
+            $site = $this->ctx?->site();
+            if ($tpl !== '' && $site !== null && $this->svc !== null
+                && ($t = $this->svc->templates($site, $this->t->lang())->get($tpl)) !== null) {
+                $text = \Pdocu\Content\TextBlocks::fill($t, ['title' => $d->title, 'date' => date('Y-m-d'), 'user' => $user->label()]);
+            }
+            $page = new Page($path, $text, $d);
+        }
+        // a change waiting for review: its author (or an admin) continues from it
+        $pending = $this->review()?->info($path);
+        $fromPending = false;
+        if ($pending !== null && ($pending['author'] === $user->name || $this->acl->isAdmin($user))) {
+            $p = $this->review()->get($path);
+            if ($p !== null) {
+                $page = $p;
+                $fromPending = true;
+            }
         }
 
         $lock = $this->locks->acquire($path, $user->name);
@@ -83,11 +102,24 @@ final class EditController extends BaseController
             $lock = $this->locks->acquire($path, $user->name);
         }
 
-        return $this->renderForm($req, $res, $page, $isNew, $lock['ok'] ? null : $lock['lock'], self::baseToken($page->descriptor));
+        $base = $isNew ? self::baseToken(new Descriptor()) : self::baseToken($this->repo->descriptor($path));
+        return $this->renderForm($req, $res, $page, $isNew, $lock['ok'] ? null : $lock['lock'], $base, null, 200,
+            $fromPending ? $pending : null);
+    }
+
+    private function review(): ?\Pdocu\Review\ReviewStore
+    {
+        $site = $this->ctx?->site();
+        return $site !== null && $this->svc !== null ? $this->svc->review($site) : null;
+    }
+
+    private function reviewOn(): bool
+    {
+        return (bool)$this->ctx?->site()->review;
     }
 
     private function renderForm(ServerRequestInterface $req, ResponseInterface $res, Page $page, bool $isNew, ?array $foreignLock,
-                                string $baseModified, ?string $error = null, int $status = 200): ResponseInterface
+                                string $baseModified, ?string $error = null, int $status = 200, ?array $pending = null): ResponseInterface
     {
         $folder = $page->folder();
         $prefix = $this->links->mediaPrefix($folder);
@@ -116,6 +148,8 @@ final class EditController extends BaseController
             'attachments_enabled' => $this->media->attachmentsEnabled(),
             'attachment_max' => $this->media->attachmentMaxBytes(),
             'attachment_types' => $this->media->attachmentTypes(),
+            'pending' => $pending,
+            'needs_review' => \Pdocu\Content\PageWriter::needsReview($this->reviewOn(), $user),
         ], $status);
     }
 
@@ -136,6 +170,7 @@ final class EditController extends BaseController
         $status = $this->str($b, 'status', $d->status);
         $d->status = in_array($status, Descriptor::STATUSES, true) ? $status : 'published';
         $d->comment = mb_substr($this->str($b, 'comment'), 0, 500);
+        $d->setReviewDue($this->str($b, 'review_due'));
         if ($this->acl->isAdmin($user)) {
             $r = $this->str($b, 'acl_read');
             $e = $this->str($b, 'acl_edit');
@@ -166,35 +201,46 @@ final class EditController extends BaseController
         }
 
         if ($existing !== null && $existing->markdown === str_replace(["\r\n", "\r"], "\n", $markdown)
-            && self::sameMeta($old, $d)) {
+            && self::sameMeta($old, $d) && !$this->review()?->has($path)) {
             // Nothing changed.
             $this->locks->release($path, $user->name);
             View::flash('info', $this->t->t('no_changes'));
             return $this->redirectToPage($res, PathGuard::basename($path) === PageRepository::INDEX ? $folder : $path);
         }
 
-        $now = self::now();
-        if ($existing === null) {
-            $d->createdBy = $user->name;
-            $d->createdAt = $now;
+        if ($existing === null && $this->repo->folderExists($path) && PathGuard::basename($path) !== PageRepository::INDEX) {
+            return $this->renderForm($req, $res, $page, true, null, $base, 'A folder with this name already exists', 400);
         }
-        $d->modifiedBy = $user->name;
-        $d->modifiedAt = $now;
-        $d->revision = $old->revision + 1;
-
+        $site = $this->ctx?->site();
+        $writer = $site !== null && $this->svc !== null ? $this->svc->writer($site) : null;
         try {
-            $this->repo->save($page);
+            if ($writer !== null) {
+                $r = $writer->submit($page, $user, $this->reviewOn());
+            } else {
+                $d->createdBy = $existing === null ? $user->name : $d->createdBy;
+                $d->createdAt = $existing === null ? self::now() : $d->createdAt;
+                $d->modifiedBy = $user->name;
+                $d->modifiedAt = self::now();
+                $d->revision = $old->revision + 1;
+                $this->repo->save($page);
+                $this->history->record($path, $page->markdown, $d);
+                $this->search->update($path, $d->title, $d->tags, $page->markdown . "\n" . $d->attachmentText(), $d->status);
+                $r = ['state' => 'published', 'revision' => $d->revision];
+            }
         } catch (InvalidPathException $e) {
             return $this->renderForm($req, $res, $page, $existing === null, null, $base, $e->getMessage(), 400);
         }
-        $this->history->record($path, $page->markdown, $d);
-        $this->search->update($path, $d->title, $d->tags, $page->markdown . "
-" . $d->attachmentText(), $d->status);
         $this->locks->release($path, $user->name);
 
-        $this->audit($req, "page.save", ["path" => $path, "rev" => $d->revision]);
-        View::flash('success', $this->t->t('saved_rev', ['rev' => $d->revision]));
-        return $this->redirectToPage($res, PathGuard::basename($path) === PageRepository::INDEX ? $folder : $path);
+        $view = PathGuard::basename($path) === PageRepository::INDEX ? $folder : $path;
+        if ($r['state'] === 'review') {
+            $this->audit($req, 'review.submit', ['path' => $path]);
+            View::flash('success', $this->t->t('review_submitted'));
+            return $existing === null ? $this->redirect($res, '/review/' . $path) : $this->redirectToPage($res, $view);
+        }
+        $this->audit($req, "page.save", ["path" => $path, "rev" => $r['revision']]);
+        View::flash('success', $this->t->t('saved_rev', ['rev' => $r['revision']]));
+        return $this->redirectToPage($res, $view);
     }
 
     /**
@@ -255,7 +301,7 @@ final class EditController extends BaseController
     private static function sameMeta(Descriptor $a, Descriptor $b): bool
     {
         return $a->title === $b->title && $a->tags === $b->tags && $a->major === $b->major && $a->minor === $b->minor
-            && $a->status === $b->status && $a->aclRead === $b->aclRead && $a->aclEdit === $b->aclEdit
+            && $a->status === $b->status && $a->aclRead === $b->aclRead && $a->aclEdit === $b->aclEdit && $a->reviewDue === $b->reviewDue
             && array_map(fn($x) => [$x['file'], $x['name']], $a->attachments) === array_map(fn($x) => [$x['file'], $x['name']], $b->attachments);
     }
 

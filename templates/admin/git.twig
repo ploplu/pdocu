@@ -1,0 +1,52 @@
+{% extends 'layout.twig' %}
+{% block title %}{{ t('git_sync') }}{% endblock %}
+{% block content %}
+    <h1>{{ t('admin') }}</h1>
+    {% include 'admin/_nav.twig' with {'active': 'git'} %}
+    <p class="hint">{{ t('git_help') }}</p>
+    {% if not available %}<div class="flash flash-error">{{ icon('alert') }}<div>{{ t('git_missing') }}</div></div>{% endif %}
+
+    {% if g.last.at is defined %}
+        <div class="flash {{ g.last.ok ? 'flash-success' : 'flash-error' }}">{{ icon(g.last.ok ? 'check' : 'alert') }}
+            <div>{{ t('git_last', {'date': g.last.at|iso_date, 'reason': g.last.reason ?? ''}) }} — {{ g.last.message }}{% if g.last.commit %} · <code>{{ g.last.commit }}</code>{% endif %}</div></div>
+    {% endif %}
+
+    <form method="post" action="{{ url('admin/git') }}" class="card">
+        <input type="hidden" name="_csrf" value="{{ csrf }}"><input type="hidden" name="action" value="save">
+        <div class="card-head"><h3>{{ icon('git') }} {{ t('git_sync') }}</h3></div>
+        <div class="card-body form-grid">
+            <label class="check wide"><input type="checkbox" name="enabled" value="1" {{ g.enabled ? 'checked' }}> <strong>{{ t('git_enable') }}</strong></label>
+            <label class="wide">{{ t('git_remote') }}
+                <input type="text" name="remote" value="{{ g.remote }}" maxlength="500" spellcheck="false" placeholder="https://github.com/acme/docs.git · git@gitlab.example.com:docs/erp.git">
+                <span class="hint">{{ t('git_remote_hint') }}</span></label>
+            <label>{{ t('git_branch') }} <input type="text" name="branch" value="{{ g.branch }}" maxlength="100" spellcheck="false"></label>
+            <label>{{ t('git_mode') }}
+                <select name="mode">{% for m in ['push', 'sync'] %}<option value="{{ m }}" {{ g.mode == m ? 'selected' }}>{{ t('git_mode_' ~ m) }}</option>{% endfor %}</select></label>
+            <label>{{ t('git_auto') }}
+                <select name="auto">{% for a in ['save', 'off'] %}<option value="{{ a }}" {{ g.auto == a ? 'selected' }}>{{ t('git_auto_' ~ a) }}</option>{% endfor %}</select></label>
+            <label>{{ t('git_author') }} <input type="text" name="author" value="{{ g.author }}" maxlength="100" placeholder="pdocu"></label>
+            <label class="wide">{{ t('git_token') }}
+                <input type="password" name="token" maxlength="500" autocomplete="new-password" placeholder="{{ g.token_set ? '••••••••  (' ~ t('sec_keep') ~ ')' : '' }}">
+                {% if g.token_set %}<label class="check"><input type="checkbox" name="token_clear" value="1"> {{ t('sec_clear_password') }}</label>{% endif %}
+                <span class="hint">{{ t('git_token_hint') }}</span></label>
+            <p class="hint wide">{{ t('git_mode_hint') }}</p>
+        </div>
+        <div style="padding:0 18px 18px" class="inline-form">
+            <button class="btn primary" type="submit">{{ icon('save') }} {{ t('save') }}</button>
+        </div>
+    </form>
+
+    <div class="card">
+        <div class="card-head"><h3>{{ icon('refresh') }} {{ t('git_sync_now') }}</h3>
+            <form method="post" action="{{ url('admin/git') }}" data-busy="{{ t('working') }}">
+                <input type="hidden" name="_csrf" value="{{ csrf }}">
+                <button class="btn small" type="submit" name="action" value="sync" {{ g.remote and available ? '' : 'disabled' }}>{{ icon('refresh') }} {{ t('git_sync_now') }}</button>
+            </form></div>
+        <div class="card-body">
+            <p class="hint">{{ t('git_cron_hint') }} <code>php bin/pdocu.php git:sync --site={{ admin_site.id }}</code></p>
+            {% if log|length %}
+                <table class="table">{% for c in log %}<tr><td><code>{{ c.hash }}</code></td><td class="nowrap">{{ c.date|iso_date }}</td><td>{{ c.author }}</td><td>{{ c.subject }}</td></tr>{% endfor %}</table>
+            {% endif %}
+        </div>
+    </div>
+{% endblock %}

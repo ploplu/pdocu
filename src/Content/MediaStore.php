@@ -185,7 +185,12 @@ final class MediaStore
         if (($file->getSize() ?? 0) > $this->maxBytes) {
             throw new RuntimeException('File too large');
         }
-        $data = (string)$file->getStream();
+        return $this->storeImageData($folder, (string)$file->getClientFilename(), (string)$file->getStream());
+    }
+
+    /** Stores image bytes (upload, paste, import) under the rules of {@see store()}. */
+    public function storeImageData(string $folder, string $client, string $data): string
+    {
         if (strlen($data) > $this->maxBytes || $data === '') {
             throw new RuntimeException('File empty or too large');
         }
@@ -210,7 +215,7 @@ final class MediaStore
             throw new RuntimeException('SVG contains active content');
         }
 
-        $orig = pathinfo((string)$file->getClientFilename(), PATHINFO_FILENAME);
+        $orig = pathinfo($client, PATHINFO_FILENAME);
         $base = PathGuard::slugify($orig !== '' ? $orig : 'image');
         if ($base === 'page' || $base === 'image' || $base === 'blob') {
             $base = 'image-' . date('Ymd-His');

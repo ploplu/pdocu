@@ -77,6 +77,8 @@ final class SiteRegistry
             $theme = trim($el->getAttribute('theme'));
             $s->theme = \Pdocu\Theme\ThemeRegistry::validId($theme) ? $theme : '';
             $s->pdfExport = strtolower($el->getAttribute('pdf-export')) !== 'off';
+            $s->review = strtolower($el->getAttribute('review')) === 'on';
+            $s->stats = strtolower($el->getAttribute('stats')) !== 'off';
             $s->historyRole = Role::isValid($el->getAttribute('history')) ? $el->getAttribute('history') : '';
             if (Role::isValid($el->getAttribute('read'))) {
                 $s->readRole = $el->getAttribute('read');
@@ -272,6 +274,12 @@ final class SiteRegistry
             }
             if (!$s->pdfExport) {
                 $e->setAttribute('pdf-export', 'off');
+            }
+            if ($s->review) {
+                $e->setAttribute('review', 'on');
+            }
+            if (!$s->stats) {
+                $e->setAttribute('stats', 'off');
             }
             if ($s->historyRole !== '') {
                 $e->setAttribute('history', $s->historyRole);

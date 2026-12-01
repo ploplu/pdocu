@@ -1,0 +1,50 @@
+{% extends 'layout.twig' %}
+{% block title %}{{ t('find_replace') }}{% endblock %}
+{% block content %}
+    <h1>{{ t('admin') }}</h1>
+    {% include 'admin/_nav.twig' with {'active': 'replace'} %}
+    <p class="hint">{{ t('find_replace_help') }}</p>
+
+    <form method="get" action="{{ url('admin/replace') }}" class="card">
+        <div class="card-body form-grid">
+            <label>{{ t('find') }} <input type="text" name="find" value="{{ find }}" maxlength="500" required spellcheck="false" class="code"></label>
+            <label>{{ t('replace_with') }} <input type="text" name="with" value="{{ with }}" maxlength="2000" spellcheck="false" class="code"></label>
+            <label>{{ t('in_folder') }} <input type="text" name="folder" value="{{ folder }}" maxlength="300" placeholder="{{ t('whole_site') }}" spellcheck="false"></label>
+            <div>
+                <label class="check"><input type="checkbox" name="case" value="1" {{ case ? 'checked' }}> {{ t('match_case') }}</label>
+                <label class="check"><input type="checkbox" name="regex" value="1" {{ regex ? 'checked' }}> {{ t('use_regex') }}</label>
+            </div>
+            <p class="hint wide">{{ t('regex_hint') }}</p>
+        </div>
+        <div style="padding:0 18px 18px"><button class="btn" type="submit">{{ icon('search') }} {{ t('find_preview') }}</button></div>
+    </form>
+
+    {% if error %}<div class="flash flash-error">{{ icon('alert') }}<div>{{ error }}</div></div>{% endif %}
+
+    {% if results is not null %}
+        {% if results|length == 0 %}
+            <div class="empty">{{ t('no_matches') }}</div>
+        {% else %}
+            <form method="post" action="{{ url('admin/replace') }}" data-confirm="{{ t('replace_confirm') }}">
+                <input type="hidden" name="_csrf" value="{{ csrf }}">
+                <input type="hidden" name="find" value="{{ find }}"><input type="hidden" name="with" value="{{ with }}">
+                <input type="hidden" name="regex" value="{{ regex ? '1' : '' }}"><input type="hidden" name="case" value="{{ case ? '1' : '' }}">
+                <div class="card">
+                    <div class="card-head"><h3>{{ t('matches_in_pages', {'count': results|length}) }}</h3>
+                        <label class="check"><input type="checkbox" data-check-all="pages[]" checked> {{ t('select_all') }}</label></div>
+                    <div class="table-wrap"><table class="table">
+                        {% for r in results %}
+                            <tr>
+                                <td style="width:30px"><input type="checkbox" name="pages[]" value="{{ r.path }}" checked aria-label="{{ r.title }}"></td>
+                                <td><a href="{{ page_url(r.path) }}">{{ r.title }}</a> <span class="badge">{{ r.count }}</span><br><small class="muted">/{{ r.path }}</small>
+                                    {% for s in r.samples %}<div class="match-sample"><code>…{{ s[0] }}<mark>{{ s[1] }}</mark>{{ s[2] }}…</code></div>{% endfor %}</td>
+                            </tr>
+                        {% endfor %}
+                    </table></div>
+                </div>
+                <div class="save-bar"><button class="btn primary" type="submit" data-busy="{{ t('working') }}">{{ icon('replace') }} {{ t('replace_selected') }}</button>
+                    <span class="hint">{{ t('replace_history_hint') }}</span></div>
+            </form>
+        {% endif %}
+    {% endif %}
+{% endblock %}

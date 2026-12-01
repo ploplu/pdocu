@@ -7,20 +7,19 @@
             {% include '_meta.twig' %}
         </div>
         <div class="actions">
-            {% if can_edit %}<a class="btn primary" href="{{ url('edit/' ~ path) }}">{{ icon('edit') }} {{ t('edit') }}</a>{% endif %}
-            {% if can_history %}<a class="btn" href="{{ url('history/' ~ path) }}">{{ icon('clock') }} {{ t('history') }}</a>{% endif %}
+            {% if can_edit %}<a class="btn primary" href="{{ url('edit/' ~ path) }}" data-shortcut="e">{{ icon('edit') }} {{ t('edit') }}</a>{% endif %}
+            {% if can_history %}<a class="btn" href="{{ url('history/' ~ path) }}" data-shortcut="h">{{ icon('clock') }} {{ t('history') }}</a>{% endif %}
             {% include '_export_menu.twig' with {'is_folder': false} %}
-            {% if can_delete %}
-                <form method="post" action="{{ url('delete/' ~ path) }}" class="inline" data-confirm="{{ t('confirm_delete') }}">
-                    <input type="hidden" name="_csrf" value="{{ csrf }}">
-                    <button class="btn danger" type="submit" title="{{ t('delete') }}">{{ icon('trash') }}</button>
-                </form>
-            {% endif %}
+            {% include '_page_menu.twig' with {'is_folder': false} %}
         </div>
     </div>
 
     {% if lock and lock.user != user.name %}
         <div class="flash flash-info">{{ icon('lock') }}<div>{{ t('being_edited_by', {'user': lock.user}) }}</div></div>
+    {% endif %}
+    {% include '_pending.twig' %}
+    {% if review_overdue %}
+        <div class="flash flash-warning">{{ icon('alert') }}<div>{{ t('review_overdue', {'date': d.reviewDue}) }}</div></div>
     {% endif %}
 
     <div class="doc-wrap">
@@ -32,4 +31,18 @@
             </nav>
         {% endif %}
     </div>
+
+    {% if related|length %}
+        <section class="related">
+            <h2>{{ icon('tag') }} {{ t('related_pages') }}</h2>
+            <ul>{% for r in related %}<li><a href="{{ page_url(r.view) }}">{{ r.title }}</a></li>{% endfor %}</ul>
+        </section>
+    {% endif %}
+
+    {% if nav.prev or nav.next %}
+        <nav class="pager" aria-label="{{ t('page_navigation') }}">
+            {% if nav.prev %}<a class="pager-prev" href="{{ page_url(nav.prev.path) }}" rel="prev" data-shortcut="[">{{ icon('chevron-left') }}<span><small>{{ t('previous') }}</small>{{ nav.prev.title }}</span></a>{% else %}<span></span>{% endif %}
+            {% if nav.next %}<a class="pager-next" href="{{ page_url(nav.next.path) }}" rel="next" data-shortcut="]"><span><small>{{ t('next') }}</small>{{ nav.next.title }}</span>{{ icon('chevron-right') }}</a>{% endif %}
+        </nav>
+    {% endif %}
 {% endblock %}

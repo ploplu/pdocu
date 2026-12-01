@@ -71,10 +71,16 @@
                 {% endfor %}
             </div>
         </details>
-        {% if site and is_admin %}
-            <a href="{{ url('admin') }}" title="{{ t('admin') }}">{{ icon('settings') }}<span class="user-name">{{ t('admin') }}</span></a>
-        {% elseif is_superadmin %}
-            <a href="{{ root_url('admin/sites') }}" title="{{ t('admin') }}">{{ icon('settings') }}<span class="user-name">{{ t('admin') }}</span></a>
+        {# admin: the current site (its admins) and the whole installation (superadmins) #}
+        {% set in_general_admin = current_uri matches '#/admin/(sites|users|superadmins|security|settings|pdf|backups|audit/all|update)(/|\\?|$)#' %}
+        {% set in_site_admin = not in_general_admin and current_uri matches '#/(admin|review)(/|\\?|$)#' %}
+        {% if admin_site and is_admin %}
+            <a href="{{ url('admin') }}" class="{{ in_site_admin ? 'active' : '' }}"{% if in_site_admin %} aria-current="true"{% endif %}
+               title="{{ t('admin_this_site', {'site': admin_site.title()}) }}">{{ icon('settings') }}<span class="user-name">{{ t('admin_site') }}</span></a>
+        {% endif %}
+        {% if is_superadmin %}
+            <a href="{{ root_url('admin/sites') }}" class="{{ in_general_admin ? 'active' : '' }}"{% if in_general_admin %} aria-current="true"{% endif %}
+               title="{{ t('admin_general') }}">{{ icon('layers') }}<span class="user-name">{{ t('admin_general') }}</span></a>
         {% endif %}
         {% if user.authenticated %}
             <details class="menu">
@@ -83,6 +89,7 @@
                     <div class="menu-label">{{ user.raw }}{% if user.local %} · {{ t('local_account') }}{% endif %}</div>
                     <div style="padding:2px 10px 8px"><span class="role-badge role-{{ role }}">{{ t('role_' ~ role) }}</span></div>
                     <a href="{{ root_url('account') }}">{{ icon('user') }} {{ t('my_account') }}</a>
+                    {% if review_count is defined and review_count is not null %}<a href="{{ url('review') }}">{{ icon('inbox') }} {{ t('reviews') }}{% if review_count %} <span class="badge badge-draft">{{ review_count }}</span>{% endif %}</a>{% endif %}
                     {% if user.canSignOut() %}
                         <div class="menu-sep"></div>
                         <form method="post" action="{{ root_url('logout') }}">
@@ -156,6 +163,22 @@
     </main>
 </div>
 {% block after_shell %}{% endblock %}
+<template id="kbd-help">
+    <div role="dialog" aria-modal="true" aria-label="{{ t('shortcuts') }}">
+        <h3>{{ icon('keyboard') }} {{ t('shortcuts') }}</h3>
+        <table>
+            <tr><td><kbd>/</kbd></td><td>{{ t('kbd_search') }}</td></tr>
+            <tr><td><kbd>e</kbd></td><td>{{ t('kbd_edit') }}</td></tr>
+            <tr><td><kbd>h</kbd></td><td>{{ t('kbd_history') }}</td></tr>
+            <tr><td><kbd>[</kbd> <kbd>]</kbd></td><td>{{ t('kbd_prev_next') }}</td></tr>
+            <tr><td><kbd>g</kbd> <kbd>h</kbd></td><td>{{ t('kbd_home') }}</td></tr>
+            <tr><td><kbd>Ctrl</kbd> <kbd>S</kbd></td><td>{{ t('kbd_save') }}</td></tr>
+            <tr><td><kbd>?</kbd></td><td>{{ t('kbd_help') }}</td></tr>
+        </table>
+        <p style="text-align:right;margin:14px 0 0"><button type="button" class="btn small" data-close>{{ t('close') }}</button></p>
+    </div>
+</template>
+{% if html is defined and html and 'class="mermaid"' in html %}<script src="{{ asset('vendor/mermaid/mermaid.min.js') }}"></script>{% endif %}
 <script src="{{ asset('js/app.js') }}"></script>
 {% block scripts %}{% endblock %}
 {% block body_end %}{% endblock %}

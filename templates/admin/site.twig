@@ -41,6 +41,22 @@
         </div>
 
         <div class="card">
+            <div class="card-head"><h3>{{ icon('inbox') }} {{ t('review_approval') }}</h3></div>
+            <div class="card-body">
+                <label class="check"><input type="checkbox" name="review" value="1" {{ s.review ? 'checked' }}> {{ t('review_enable') }}</label>
+                <p class="hint">{{ t('review_enable_hint') }}</p>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-head"><h3>{{ icon('bar-chart') }} {{ t('report_usage') }}</h3></div>
+            <div class="card-body">
+                <label class="check"><input type="checkbox" name="stats" value="1" {{ s.stats ? 'checked' }}> {{ t('stats_enable') }}</label>
+                <p class="hint">{{ t('stats_privacy') }}</p>
+            </div>
+        </div>
+
+        <div class="card">
             <div class="card-head"><h3>{{ icon('printer') }} {{ t('pdf_export') }}</h3></div>
             <div class="card-body form-grid">
                 <label class="check wide"><input type="checkbox" name="pdf_export" value="1" {{ s.pdfExport ? 'checked' }}> {{ t('pdf_export_enable') }}</label>

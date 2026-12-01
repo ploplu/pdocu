@@ -1,0 +1,65 @@
+{% extends 'layout.twig' %}
+{% block title %}{{ t('review') }}: {{ page.title() }}{% endblock %}
+{% block content %}
+    <div class="page-header">
+        <div>
+            <h1>{{ page.title() }}</h1>
+            <div class="page-meta">
+                <span class="badge badge-draft">{{ t('review_waiting') }}</span>
+                <span>{{ icon('user') }} {{ info.author }} · {{ info.at|iso_date }}</span>
+                {% if info.comment %}<span>{{ icon('edit') }} {{ info.comment }}</span>{% endif %}
+                {% if info.new %}<span class="badge">{{ t('new_page') }}</span>{% endif %}
+            </div>
+        </div>
+        <div class="actions">
+            <a class="btn" href="{{ url('review') }}">{{ icon('inbox') }} {{ t('reviews') }}</a>
+            {% if current %}<a class="btn" href="{{ page_url(view_path) }}">{{ icon('file') }} {{ t('review_published') }}</a>{% endif %}
+            {% if is_reviewer or is_author %}<a class="btn" href="{{ url('edit/' ~ path) }}">{{ icon('edit') }} {{ t('edit') }}</a>{% endif %}
+        </div>
+    </div>
+
+    {% if changed_since %}
+        <div class="flash flash-warning">{{ icon('alert') }}<div>{{ t('review_changed_since', {'rev': current.descriptor.revision}) }}</div></div>
+    {% endif %}
+
+    {% if is_reviewer or is_author %}
+        <form method="post" class="card review-actions">
+            <input type="hidden" name="_csrf" value="{{ csrf }}">
+            <div class="card-body inline-form">
+                <input type="text" name="note" maxlength="500" placeholder="{{ t('review_note_placeholder') }}" style="flex:1;max-width:none">
+                {% if is_reviewer %}
+                    <button class="btn primary" type="submit" formaction="{{ url('review/approve/' ~ path) }}">{{ icon('check') }} {{ t('review_approve') }}</button>
+                    <button class="btn danger" type="submit" formaction="{{ url('review/reject/' ~ path) }}" data-confirm-click="{{ t('review_reject_confirm') }}">{{ icon('x') }} {{ t('review_reject') }}</button>
+                {% else %}
+                    <button class="btn" type="submit" formaction="{{ url('review/reject/' ~ path) }}" data-confirm-click="{{ t('review_withdraw_confirm') }}">{{ icon('x') }} {{ t('review_withdraw') }}</button>
+                {% endif %}
+            </div>
+        </form>
+    {% endif %}
+
+    <div class="tabs" data-tabs>
+        <button type="button" class="active" data-tab="preview">{{ icon('eye') }} {{ t('preview') }}</button>
+        <button type="button" data-tab="changes">{{ icon('compare') }} {{ t('changes') }} <span class="badge">+{{ stats.added }} / −{{ stats.removed }}</span></button>
+    </div>
+    <div data-tab-panel="preview">
+        <article class="markdown-body">{{ html|raw }}</article>
+    </div>
+    <div data-tab-panel="changes" hidden>
+        {% if stats.added == 0 and stats.removed == 0 %}
+            <div class="empty">{{ t('no_content_changes') }}</div>
+        {% else %}
+            <table class="diff">
+                {% for o in ops %}
+                    {% if o.op == '…' %}
+                        <tr class="skip"><td colspan="3">⋯ {{ t('unchanged_lines', {'count': o.count}) }}</td></tr>
+                    {% else %}
+                        <tr class="{{ o.op == '+' ? 'add' : (o.op == '-' ? 'del' : 'eq') }}">
+                            <td class="ln">{{ o.a }}</td><td class="ln">{{ o.b }}</td>
+                            <td class="code"><span class="sign">{{ o.op == '=' ? ' ' : o.op }}</span>{{ o.line }}</td>
+                        </tr>
+                    {% endif %}
+                {% endfor %}
+            </table>
+        {% endif %}
+    </div>
+{% endblock %}

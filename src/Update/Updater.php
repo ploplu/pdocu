@@ -299,7 +299,7 @@ final class Updater
         if (!class_exists(\ZipArchive::class)) {
             $problems[] = 'PHP extension zip is missing';
         }
-        foreach (['', 'src', 'templates', 'lang', 'public', 'bin', 'config', 'themes', 'vendor'] as $d) {
+        foreach (['', 'src', 'templates', 'lang', 'public', 'bin', 'config', 'themes', 'resources', 'vendor'] as $d) {
             $p = rtrim($this->root . '/' . $d, '/');
             if (file_exists($p) && !is_writable($p)) {
                 $problems[] = 'not writable for the web server: ' . $p;

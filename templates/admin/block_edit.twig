@@ -1,0 +1,32 @@
+{% extends 'layout.twig' %}
+{% block title %}{{ kind == 'snippet' ? t('snippet') : t('page_template') }}{% endblock %}
+{% block content %}
+    <h1>{{ t('admin') }}</h1>
+    {% include 'admin/_nav.twig' with {'active': 'blocks'} %}
+
+    <form method="post" action="{{ url('admin/templates/save') }}" class="card">
+        <input type="hidden" name="_csrf" value="{{ csrf }}">
+        <input type="hidden" name="kind" value="{{ kind }}">
+        <div class="card-head"><h3>{{ icon(kind == 'snippet' ? 'code' : 'file') }} {{ kind == 'snippet' ? t('snippet') : t('page_template') }}</h3></div>
+        <div class="card-body form-grid">
+            <label>{{ t('title') }} <input type="text" name="title" value="{{ meta.title ?? '' }}" maxlength="120" required></label>
+            <label>{{ t('name') }}
+                {% if name and not is_new %}
+                    <input type="text" value="{{ name }}" disabled><input type="hidden" name="name" value="{{ name }}">
+                {% else %}
+                    <input type="text" name="name" value="{{ name }}" maxlength="60" pattern="[a-z0-9][a-z0-9_\-]*" spellcheck="false" placeholder="{{ t('slug_optional') }}">
+                {% endif %}
+                {% if kind == 'snippet' and name %}<span class="hint">{{ t('snippet_use') }}: <code>{{ '{{' }}snippet {{ name }}{{ '}}' }}</code></span>{% endif %}
+            </label>
+            <label class="wide">{{ t('description') }} <input type="text" name="description" value="{{ meta.description ?? '' }}" maxlength="300"></label>
+            <label class="wide">{{ t('content') }}
+                <textarea name="text" rows="22" class="code" spellcheck="false">{{ text }}</textarea>
+                <span class="hint">{{ kind == 'snippet' ? t('snippet_text_hint') : t('template_text_hint') }}</span>
+            </label>
+        </div>
+        <div class="save-bar" style="margin:0 18px 18px">
+            <button class="btn primary" type="submit" data-shortcut-save>{{ icon('save') }} {{ t('save') }}</button>
+            <a class="btn" href="{{ url('admin/templates') }}">{{ t('cancel') }}</a>
+        </div>
+    </form>
+{% endblock %}

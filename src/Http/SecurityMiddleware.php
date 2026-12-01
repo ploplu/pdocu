@@ -35,7 +35,8 @@ final class SecurityMiddleware implements MiddlewareInterface
         if (!$this->hostAllowed($host)) {
             return $this->plain(400, 'Unknown host');
         }
-        if (!in_array($request->getMethod(), ['GET', 'HEAD', 'OPTIONS'], true) && !$this->sameOrigin($request)) {
+        if (!in_array($request->getMethod(), ['GET', 'HEAD', 'OPTIONS'], true) && !$this->sameOrigin($request)
+            && !str_ends_with($request->getUri()->getPath(), '/saml/acs')) {
             return $this->plain(403, 'Cross-site request blocked');
         }
 

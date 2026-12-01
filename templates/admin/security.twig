@@ -60,6 +60,51 @@
         </div>
 
         <div class="card">
+            <div class="card-head"><h3>{{ icon('key') }} {{ t('sec_oidc') }}</h3></div>
+            <div class="card-body form-grid">
+                <label class="check wide"><input type="checkbox" name="oidc_enabled" value="1" {{ v['oidc.enabled'] ? 'checked' }}> <strong>{{ t('sec_oidc_enable') }}</strong></label>
+                <p class="hint wide">{{ t('sec_oidc_hint') }}</p>
+                <label>{{ t('sec_sso_label') }} <input type="text" name="oidc_label" value="{{ v['oidc.label'] }}" maxlength="60" placeholder="Microsoft"></label>
+                <label>{{ t('sec_oidc_issuer') }} <input type="url" name="oidc_issuer" value="{{ v['oidc.issuer'] }}" maxlength="300" spellcheck="false" placeholder="https://login.microsoftonline.com/<tenant>/v2.0">
+                    <span class="hint">{{ t('sec_oidc_issuer_hint') }}</span></label>
+                <label>{{ t('sec_oidc_client_id') }} <input type="text" name="oidc_client_id" value="{{ v['oidc.client_id'] }}" maxlength="300" spellcheck="false"></label>
+                <label>{{ t('sec_oidc_client_secret') }}
+                    <input type="password" name="oidc_client_secret" maxlength="500" autocomplete="new-password" placeholder="{{ oidc_secret_set ? '••••••••  (' ~ t('sec_keep') ~ ')' : '' }}">
+                    {% if oidc_secret_set %}<label class="check"><input type="checkbox" name="oidc_client_secret_clear" value="1"> {{ t('sec_clear_password') }}</label>{% endif %}</label>
+                <label>{{ t('sec_oidc_scopes') }} <input type="text" name="oidc_scopes" value="{{ v['oidc.scopes'] }}" maxlength="300" spellcheck="false" placeholder="openid profile email"></label>
+                <label>{{ t('sec_oidc_username_claim') }} <input type="text" name="oidc_username_claim" value="{{ v['oidc.username_claim'] }}" maxlength="100" spellcheck="false" placeholder="preferred_username"></label>
+                <label>{{ t('sec_sso_groups') }} <input type="text" name="oidc_groups_claim" value="{{ v['oidc.groups_claim'] }}" maxlength="100" spellcheck="false" placeholder="groups"></label>
+                <label class="check"><input type="checkbox" name="oidc_strip_domain" value="1" {{ v['oidc.strip_domain'] is same as(false) ? '' : 'checked' }}> {{ t('sec_sso_strip_domain') }}</label>
+                <p class="hint wide">{{ t('sec_oidc_redirect') }} <code>{{ sso_base }}/signin/oidc/callback</code></p>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-head"><h3>{{ icon('shield') }} {{ t('sec_saml') }}</h3></div>
+            <div class="card-body form-grid">
+                <label class="check wide"><input type="checkbox" name="saml_enabled" value="1" {{ v['saml.enabled'] ? 'checked' }} {{ saml_available ? '' : 'disabled' }}> <strong>{{ t('sec_saml_enable') }}</strong></label>
+                <p class="hint wide">{{ t('sec_saml_hint') }}</p>
+                <label>{{ t('sec_sso_label') }} <input type="text" name="saml_label" value="{{ v['saml.label'] }}" maxlength="60" placeholder="AD FS"></label>
+                <label>{{ t('sec_saml_idp_entity') }} <input type="text" name="saml_idp_entity_id" value="{{ v['saml.idp_entity_id'] }}" maxlength="300" spellcheck="false" placeholder="http://adfs.corp.example/adfs/services/trust"></label>
+                <label class="wide">{{ t('sec_saml_idp_sso') }} <input type="url" name="saml_idp_sso_url" value="{{ v['saml.idp_sso_url'] }}" maxlength="500" spellcheck="false" placeholder="https://adfs.corp.example/adfs/ls/"></label>
+                <label class="wide">{{ t('sec_saml_idp_cert') }}
+                    <textarea name="saml_idp_cert" rows="4" class="code" spellcheck="false" placeholder="-----BEGIN CERTIFICATE-----">{{ v['saml.idp_cert'] }}</textarea></label>
+                <label>{{ t('sec_saml_username_attr') }} <input type="text" name="saml_username_attr" value="{{ v['saml.username_attr'] }}" maxlength="200" spellcheck="false" placeholder="NameID"></label>
+                <label>{{ t('sec_sso_groups') }} <input type="text" name="saml_groups_attr" value="{{ v['saml.groups_attr'] }}" maxlength="200" spellcheck="false" placeholder="http://schemas.microsoft.com/ws/2008/06/identity/claims/groups"></label>
+                <label class="check wide"><input type="checkbox" name="saml_strip_domain" value="1" {{ v['saml.strip_domain'] is same as(false) ? '' : 'checked' }}> {{ t('sec_sso_strip_domain') }}</label>
+                <p class="hint wide">{{ t('sec_saml_sp') }}<br>Entity ID / {{ t('sec_saml_metadata') }}: <code>{{ sso_base }}/saml/metadata</code><br>ACS: <code>{{ sso_base }}/saml/acs</code></p>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-head"><h3>{{ icon('globe') }} {{ t('sec_sso_base') }}</h3></div>
+            <div class="card-body form-grid">
+                <label class="wide">{{ t('sec_sso_base_url') }} <input type="url" name="sso_base_url" value="{{ v['sso.base_url'] }}" maxlength="300" spellcheck="false" placeholder="https://docs.example.com">
+                    <span class="hint">{{ t('sec_sso_base_hint') }}</span></label>
+            </div>
+        </div>
+
+        <div class="card">
             <div class="card-head"><h3>{{ icon('lock') }} {{ t('sec_mfa') }}</h3></div>
             <div class="card-body form-grid">
                 <label class="wide">{{ t('sec_mfa_mode') }}
@@ -82,6 +127,16 @@
                 <label>{{ t('sec_session_idle') }} <input type="number" name="session_idle" min="5" max="10080" value="{{ (v['session.idle'] / 60)|round }}"></label>
                 <label>{{ t('sec_session_absolute') }} <input type="number" name="session_absolute" min="15" max="43200" value="{{ (v['session.absolute'] / 60)|round }}">
                     <span class="hint">{{ t('sec_session_hint') }}</span></label>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-head"><h3>{{ icon('layers') }} {{ t('sec_features') }}</h3></div>
+            <div class="card-body">
+                <label class="check"><input type="checkbox" name="feature_api" value="1" {{ (v['feature.api'] ?? true) ? 'checked' }}> <strong>{{ t('sec_feature_api') }}</strong></label>
+                <p class="hint">{{ t('sec_feature_api_hint') }}</p>
+                <label class="check"><input type="checkbox" name="feature_git" value="1" {{ (v['feature.git'] ?? true) ? 'checked' }}> <strong>{{ t('git_sync') }}</strong></label>
+                <p class="hint">{{ t('sec_feature_git_hint') }}</p>
             </div>
         </div>
 

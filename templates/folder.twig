@@ -9,18 +9,14 @@
         </div>
         <div class="actions">
             {% if can_edit %}
-                <a class="btn primary" href="{{ url('edit/' ~ path) }}">{{ icon('edit') }} {{ index ? t('edit') : t('add_intro') }}</a>
+                <a class="btn primary" href="{{ url('edit/' ~ path) }}" data-shortcut="e">{{ icon('edit') }} {{ index ? t('edit') : t('add_intro') }}</a>
             {% endif %}
-            {% if index and can_history %}<a class="btn" href="{{ url('history/' ~ path) }}">{{ icon('clock') }} {{ t('history') }}</a>{% endif %}
+            {% if index and can_history %}<a class="btn" href="{{ url('history/' ~ path) }}" data-shortcut="h">{{ icon('clock') }} {{ t('history') }}</a>{% endif %}
             {% include '_export_menu.twig' with {'is_folder': true} %}
-            {% if can_delete %}
-                <form method="post" action="{{ url('delete/' ~ path) }}" class="inline" data-confirm="{{ t('confirm_delete') }}">
-                    <input type="hidden" name="_csrf" value="{{ csrf }}">
-                    <button class="btn danger" type="submit" title="{{ t('delete_folder') }}">{{ icon('trash') }}</button>
-                </form>
-            {% endif %}
+            {% include '_page_menu.twig' with {'is_folder': true} %}
         </div>
     </div>
+    {% include '_pending.twig' with {'path': path ~ (path ? '/' : '') ~ 'index'} %}
 
     {% if html %}
         <article class="markdown-body">{{ html|raw }}{% include '_attachments.twig' %}</article>
@@ -55,6 +51,12 @@
                     </select>
                     <input type="text" name="title" required maxlength="200" placeholder="{{ t('title') }}">
                     <input type="text" name="slug" maxlength="100" placeholder="{{ t('slug_optional') }}" pattern="[a-z0-9][a-z0-9_\-]*">
+                    {% if page_templates|length %}
+                        <select name="template" aria-label="{{ t('page_template') }}" title="{{ t('page_template') }}">
+                            <option value="">{{ t('template_blank') }}</option>
+                            {% for tp in page_templates %}<option value="{{ tp.name }}" title="{{ tp.description }}">{{ tp.title }}</option>{% endfor %}
+                        </select>
+                    {% endif %}
                     <button class="btn primary" type="submit">{{ icon('plus') }} {{ t('create') }}</button>
                 </form>
             </div>

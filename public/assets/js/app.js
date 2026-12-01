@@ -197,4 +197,141 @@
         cb.addEventListener('change', sync);
         sync();
     });
+
+    // --- Copy to clipboard (helper) ----------------------------------------------------
+    function copyText(text, el) {
+        var done = function () {
+            if (!el) { return; }
+            el.classList.add('copied');
+            var label = el.getAttribute('data-copied');
+            var old = el.getAttribute('title');
+            if (label) { el.setAttribute('title', label); }
+            setTimeout(function () { el.classList.remove('copied'); if (old !== null) { el.setAttribute('title', old); } }, 1500);
+        };
+        if (navigator.clipboard && window.isSecureContext) {
+            navigator.clipboard.writeText(text).then(done, function () { window.prompt('', text); });
+        } else {
+            window.prompt('', text);
+        }
+    }
+
+    // "Copy link" in the page menu: address of the page (without #anchor)
+    document.querySelectorAll('[data-copy-url]').forEach(function (b) {
+        b.addEventListener('click', function () {
+            copyText(location.href.split('#')[0], b);
+            var label = b.getAttribute('data-copied');
+            if (label) { var t = b.lastChild; var old = t.textContent; t.textContent = ' ' + label; setTimeout(function () { t.textContent = old; }, 1500); }
+        });
+    });
+    document.querySelectorAll('[data-print]').forEach(function (b) {
+        b.addEventListener('click', function () { closeMenus(null); window.print(); });
+    });
+
+    // Permalinks: the "#" next to a heading copies the address of that section
+    document.addEventListener('click', function (e) {
+        var a = e.target.closest && e.target.closest('a.heading-anchor');
+        if (!a) { return; }
+        e.preventDefault();
+        var url = location.href.split('#')[0] + a.getAttribute('href');
+        history.replaceState(null, '', a.getAttribute('href'));
+        copyText(url, a);
+    });
+
+    // Tabs inside a page: <div data-tabs><button data-tab="x"> … <div data-tab-panel="x">
+    document.querySelectorAll('[data-tabs]').forEach(function (bar) {
+        bar.addEventListener('click', function (e) {
+            var b = e.target.closest('[data-tab]');
+            if (!b) { return; }
+            bar.querySelectorAll('[data-tab]').forEach(function (x) { x.classList.toggle('active', x === b); });
+            document.querySelectorAll('[data-tab-panel]').forEach(function (p) {
+                p.hidden = p.getAttribute('data-tab-panel') !== b.getAttribute('data-tab');
+            });
+        });
+    });
+
+    // Confirmation for one submit button: <button data-confirm-click="Really?">
+    document.addEventListener('click', function (e) {
+        var b = e.target.closest && e.target.closest('[data-confirm-click]');
+        if (b && !window.confirm(b.getAttribute('data-confirm-click'))) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+        }
+    }, true);
+
+    // "Select all" checkboxes: <input type="checkbox" data-check-all="pages[]">
+    document.querySelectorAll('[data-check-all]').forEach(function (all) {
+        var form = all.closest('form') || document;
+        all.addEventListener('change', function () {
+            form.querySelectorAll('input[type=checkbox][name="' + all.getAttribute('data-check-all') + '"]').forEach(function (c) { c.checked = all.checked; });
+        });
+    });
+
+    // Mermaid diagrams (script loaded only on pages that contain one)
+    if (window.mermaid && document.querySelector('pre.mermaid')) {
+        var dark = document.documentElement.getAttribute('data-scheme') === 'dark';
+        try {
+            window.mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: dark ? 'dark' : 'default' });
+            window.mermaid.run({ querySelector: 'pre.mermaid' });
+        } catch (err) { /* the diagram source stays visible */ }
+    }
+
+    // --- Keyboard shortcuts --------------------------------------------------------------
+    //  /  search · e edit · h history · [ ] previous / next page · g h home · ? help · Ctrl+S save
+    function typing(el) {
+        return el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+    }
+    var pendingG = false;
+    function showHelp() {
+        var tpl = document.getElementById('kbd-help');
+        if (!tpl || document.querySelector('.kbd-help')) { return; }
+        var box = document.createElement('div');
+        box.className = 'kbd-help';
+        box.innerHTML = tpl.innerHTML;
+        box.addEventListener('click', function (e) { if (e.target === box || e.target.closest('[data-close]')) { box.remove(); } });
+        document.body.appendChild(box);
+        var btn = box.querySelector('[data-close]');
+        if (btn) { btn.focus(); }
+    }
+    document.addEventListener('keydown', function (e) {
+        // Ctrl/Cmd + S saves forms that offer it (editor, templates)
+        if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 's' || e.key === 'S')) {
+            var save = document.querySelector('[data-shortcut-save]');
+            if (save) {
+                e.preventDefault();
+                if (!save.disabled) { save.click(); }
+            }
+            return;
+        }
+        if (e.key === 'Escape') {
+            var help = document.querySelector('.kbd-help');
+            if (help) { help.remove(); }
+            return;
+        }
+        if (e.ctrlKey || e.metaKey || e.altKey || typing(e.target)) { return; }
+        if (pendingG) {
+            pendingG = false;
+            if (e.key === 'h') {
+                var home = document.querySelector('.brand');
+                if (home) { location.href = home.getAttribute('href'); }
+                e.preventDefault();
+            }
+            return;
+        }
+        if (e.key === '/' || e.key === 's') {
+            var q = document.querySelector('.search input[type=search]');
+            if (q) { e.preventDefault(); q.focus(); q.select(); }
+        } else if (e.key === '?') {
+            e.preventDefault();
+            showHelp();
+        } else if (e.key === 'g') {
+            pendingG = true;
+            setTimeout(function () { pendingG = false; }, 1200);
+        } else {
+            var target = document.querySelector('[data-shortcut="' + (e.key === '"' ? '' : e.key) + '"]');
+            if (target) {
+                e.preventDefault();
+                target.click();
+            }
+        }
+    }, true);
 })();

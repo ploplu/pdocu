@@ -13,10 +13,13 @@
         "bacon/bacon-qr-code": "^3.0",
         "dompdf/dompdf": "^3.0",
         "league/commonmark": "^2.5",
+        "league/html-to-markdown": "^5.1",
+        "onelogin/php-saml": "^4.2",
         "php-di/php-di": "^7.0",
         "slim/psr7": "^1.7",
         "slim/slim": "^4.14",
         "slim/twig-view": "^3.4",
+        "smalot/pdfparser": "^2.10",
         "symfony/html-sanitizer": "^7.1",
         "symfony/yaml": "^7.1"
     },

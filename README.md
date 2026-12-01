@@ -29,7 +29,18 @@ accounts with a sign-in form are available too.
 - **Export** of a page or a whole folder as HTML, ZIP or PDF, with PDF layouts you configure.
 - **Themes and light/dark mode.** Eleven built-in themes (including a high-contrast one), and users can choose their own theme,
   colour scheme and language (English, German, French).
-- **Typemill import**, which brings over pages, images, attachments and users.
+- **Callouts, diagrams and snippets:** `> [!NOTE]` boxes, Mermaid and PlantUML diagrams, `[TOC]`,
+  reusable text snippets and page templates (how-to, runbook, meeting notes, release notes …).
+- **Optional review and approval** per site: editors' changes wait until an admin publishes them.
+- **Move and rename** with automatic link updates and redirects; a **recycle bin**; **find &
+  replace** across a site; **review-by dates**.
+- **Reports:** broken links, orphan pages, unused files, pages due for review, anonymous usage
+  statistics; an **audit log** with CSV export.
+- **Imports** from Word, PDF, Confluence, DokuWiki and Typemill.
+- **Single sign-on** with OpenID Connect (Entra ID, Keycloak, Google …) or SAML 2.0, besides
+  Windows / AD / local accounts with MFA.
+- **REST API** with tokens, **Git sync** of a site to a repository, **backups** on demand or on a
+  schedule.
 - **Built-in updater.** It installs new versions from GitHub on the command line or with one click in the browser (also on shared hosting), keeps a backup and can roll back.
 
 ## Screenshots

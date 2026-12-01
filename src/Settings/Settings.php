@@ -20,6 +20,8 @@ final class Settings
         // 'off' = readers cannot choose their own theme
         'user_themes' => 3,
         'custom_css' => 50000,
+        // PlantUML server for ```plantuml diagrams ('' = show the source)
+        'plantuml_server' => 300,
     ];
 
     private array $values = [];
@@ -69,6 +71,9 @@ final class Settings
             $v = trim(preg_replace('/[\x00-\x1F\x7F]/u', '', (string)$values[$k]) ?? '');
             $v = mb_substr($v, 0, $max);
             if ($k === 'accent_color' && !preg_match('/^#[0-9a-fA-F]{6}$/', $v)) {
+                $v = '';
+            }
+            if ($k === 'plantuml_server' && !preg_match('#^https?://[^\s"\'<>]+$#i', $v)) {
                 $v = '';
             }
             $this->values[$k] = $v;

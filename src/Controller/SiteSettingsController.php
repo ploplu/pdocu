@@ -65,13 +65,15 @@ final class SiteSettingsController extends BaseController
         $layout = $this->str($b, 'pdf_layout');
         $site->pdfLayout = $this->layouts->get($layout) !== null ? $layout : '';
         $site->pdfExport = $this->str($b, 'pdf_export') === '1';
+        $site->review = $this->str($b, 'review') === '1';
+        $site->stats = $this->str($b, 'stats') === '1';
         $history = $this->str($b, 'history');
         $site->historyRole = in_array($history, [Role::READER, Role::EDITOR, Role::ADMIN], true) ? $history : '';
 
         $registry = $this->ctx->registry();
         $registry->put($site);
         $registry->save();
-        $this->audit($req, 'site.settings', ['id' => $site->id, 'pdf_export' => $site->pdfExport, 'history' => $site->historyRole ?: 'all']);
+        $this->audit($req, 'site.settings', ['id' => $site->id, 'pdf_export' => $site->pdfExport, 'review' => $site->review, 'stats' => $site->stats, 'history' => $site->historyRole ?: 'all']);
         View::flash('success', $this->t->t('saved'));
         return $this->redirect($res, '/admin/site');
     }

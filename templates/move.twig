@@ -1,0 +1,32 @@
+{% extends 'layout.twig' %}
+{% block title %}{{ t('move_rename') }}: {{ title }}{% endblock %}
+{% block content %}
+    <div class="page-header">
+        <div>
+            <h1>{{ t('move_rename') }}</h1>
+            <div class="page-meta"><span>{{ icon(is_folder ? 'folder' : 'file') }} {{ title }} · <code>/{{ path }}</code></span></div>
+        </div>
+    </div>
+
+    <form method="post" action="{{ url('move/' ~ path) }}" class="card">
+        <input type="hidden" name="_csrf" value="{{ csrf }}">
+        <div class="card-body form-grid">
+            <label>{{ t('move_to_folder') }}
+                <select name="parent">
+                    {% for f in folders %}
+                        <option value="{{ f.path }}" {{ f.path == parent ? 'selected' }}>{{ f.indent }}{{ f.label }}{{ f.path ? ' (/' ~ f.path ~ ')' : '' }}</option>
+                    {% endfor %}
+                </select>
+            </label>
+            <label>{{ t('move_name') }}
+                <input type="text" name="name" value="{{ name }}" required maxlength="100" pattern="[a-z0-9][a-z0-9_\-]*" spellcheck="false">
+                <span class="hint">{{ t('move_name_hint') }}</span>
+            </label>
+            <p class="hint wide">{{ icon('info') }} {{ is_folder ? t('move_folder_hint') : t('move_page_hint') }}</p>
+        </div>
+        <div class="form-actions" style="padding:0 18px 18px">
+            <button class="btn primary" type="submit" data-busy="{{ t('working') }}">{{ icon('move') }} {{ t('move_rename') }}</button>
+            <a class="btn" href="{{ page_url(path) }}">{{ t('cancel') }}</a>
+        </div>
+    </form>
+{% endblock %}

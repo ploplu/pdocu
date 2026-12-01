@@ -53,6 +53,7 @@ final class SecurityController extends BaseController
             $v[$k] = SecuritySettings::current($this->config, $k);
         }
         $v['ad.bind_password'] = null;                 // never sent back to the browser
+        $v['oidc.client_secret'] = null;
         $local = new LocalUserStore(rtrim((string)$this->config['data_dir'], '/\\') . '/auth/users.json');
         $enrolled = $this->mfa->all();
         $adminsWithout = [];
@@ -64,6 +65,9 @@ final class SecurityController extends BaseController
         return $this->view->render($req, $res, 'admin/security.twig', $extra + [
             'v' => $v,
             'bind_password_set' => (string)($this->config['ldap']['bind_password'] ?? '') !== '',
+            'oidc_secret_set' => (string)($this->config['oidc']['client_secret'] ?? '') !== '',
+            'saml_available' => class_exists(\OneLogin\Saml2\Auth::class),
+            'sso_base' => $this->ssoBase($req),
             'ldap_available' => LdapAuthenticator::available(),
             'mfa_modes' => Mfa::MODES,
             'mfa_accounts' => $enrolled,
@@ -90,6 +94,10 @@ final class SecurityController extends BaseController
         foreach (['lock.seconds', 'session.idle', 'session.absolute'] as $k) {
             $in[$k] = (int)$in[$k] * 60;
         }
+        if ($this->str($b, 'oidc_client_secret_clear') === '1') {
+            $this->store->clearSecret('oidc.client_secret');
+            unset($in['oidc.client_secret']);
+        }
         if ($this->str($b, 'ad_bind_password_clear') === '1') {
             $this->store->clearSecret('ad.bind_password');
             unset($in['ad.bind_password']);
@@ -108,16 +116,27 @@ final class SecurityController extends BaseController
         return $this->redirect($res, '/admin/security');
     }
 
+    private function ssoBase(ServerRequestInterface $req): string
+    {
+        $fixed = rtrim(trim((string)($this->config['sso']['base_url'] ?? '')), '/');
+        if ($fixed !== '') {
+            return $fixed;
+        }
+        $u = $req->getUri();
+        $port = $u->getPort();
+        return $u->getScheme() . '://' . $u->getHost() . ($port !== null && !in_array($port, [80, 443], true) ? ':' . $port : '') . $this->ctx->basePath();
+    }
+
     /** Refuses settings that would lock the current administrator (or everybody) out. */
     private function lockoutCheck(ServerRequestInterface $req, array $in): ?string
     {
-        if (!$in['login.local'] && !$in['login.ad'] && !$in['login.windows']) {
+        if (!$in['login.local'] && !$in['login.ad'] && !$in['login.windows'] && !$in['oidc.enabled'] && !$in['saml.enabled']) {
             return $this->t->t('sec_err_no_method');
         }
         $user = $this->user($req);
         $kind = Mfa::kindOf($user);
-        $how = $kind ?? (($_SESSION['pdocu_auth'] ?? '') === 'windows' ? 'windows' : null);
-        $map = ['local' => 'login.local', 'ad' => 'login.ad', 'windows' => 'login.windows'];
+        $how = $kind ?? (in_array($_SESSION['pdocu_auth'] ?? '', ['windows', 'oidc', 'saml'], true) ? $_SESSION['pdocu_auth'] : null);
+        $map = ['local' => 'login.local', 'ad' => 'login.ad', 'windows' => 'login.windows', 'oidc' => 'oidc.enabled', 'saml' => 'saml.enabled'];
         if ($how !== null && !$in[$map[$how]]) {
             return $this->t->t('sec_err_own_method');
         }
@@ -131,6 +150,13 @@ final class SecurityController extends BaseController
             if (trim((string)$in['ad.bind_dn']) === '' && trim((string)$in['ad.upn_suffix']) === '') {
                 return $this->t->t('sec_err_ad_bind');
             }
+        }
+        if ($in['oidc.enabled'] && (!preg_match('#^https://#i', trim((string)$in['oidc.issuer'])) || trim((string)$in['oidc.client_id']) === '')) {
+            return $this->t->t('sec_err_oidc');
+        }
+        if ($in['saml.enabled'] && (!preg_match('#^https://#i', trim((string)$in['saml.idp_sso_url']))
+            || (\Pdocu\Auth\Saml::cleanCert((string)$in['saml.idp_cert']) === '' && (string)($this->config['saml']['idp_cert'] ?? '') === ''))) {
+            return $this->t->t('sec_err_saml');
         }
         // MFA becomes mandatory for me, but I have none yet → I'd be signed out right away
         if ($kind !== null && in_array($in['mfa.mode'], ['admins', 'all'], true)

@@ -1,0 +1,39 @@
+{% extends 'layout.twig' %}
+{% block title %}{{ t('reviews') }}{% endblock %}
+{% block content %}
+    <div class="page-header">
+        <div><h1>{{ icon('inbox') }} {{ t('reviews') }}</h1>
+            <p class="muted">{{ is_reviewer ? t('reviews_help_admin') : t('reviews_help_editor') }}</p></div>
+    </div>
+    {% if not review_on %}<div class="flash flash-info">{{ icon('info') }}<div>{{ t('review_off_hint') }}</div></div>{% endif %}
+
+    <div class="card">
+        <div class="card-head"><h3>{{ t('reviews_pending') }} <span class="count">{{ items|length }}</span></h3></div>
+        {% if items|length == 0 %}<div class="card-body muted">{{ t('none') }}</div>{% else %}
+            <div class="table-wrap"><table class="table">
+                <thead><tr><th>{{ t('page') }}</th><th>{{ t('author') }}</th><th>{{ t('date') }}</th><th>{{ t('change_comment') }}</th><th></th></tr></thead>
+                {% for i in items %}
+                    <tr>
+                        <td><a href="{{ url('review/' ~ i.path) }}">{{ i.title }}</a> {% if i.new %}<span class="badge">{{ t('new_page') }}</span>{% endif %}<br><small class="muted">/{{ i.path }}</small></td>
+                        <td>{{ i.author }}</td><td>{{ i.at|iso_date }}</td><td>{{ i.comment }}</td>
+                        <td><a class="btn small" href="{{ url('review/' ~ i.path) }}">{{ t('review_view') }}</a></td>
+                    </tr>
+                {% endfor %}
+            </table></div>
+        {% endif %}
+    </div>
+
+    {% if decisions|length %}
+        <div class="card">
+            <div class="card-head"><h3>{{ t('review_decisions') }}</h3></div>
+            <div class="table-wrap"><table class="table">
+                <thead><tr><th>{{ t('page') }}</th><th>{{ t('author') }}</th><th>{{ t('review_decision') }}</th><th>{{ t('date') }}</th><th>{{ t('review_note') }}</th></tr></thead>
+                {% for d in decisions %}
+                    <tr><td>/{{ d.path }}</td><td>{{ d.author }}</td>
+                        <td><span class="badge badge-{{ d.decision == 'approved' ? 'published' : 'draft' }}">{{ t('review_' ~ d.decision ~ '_label') }}</span> {{ d.by }}</td>
+                        <td>{{ d.at|iso_date }}</td><td>{{ d.note }}</td></tr>
+                {% endfor %}
+            </table></div>
+        </div>
+    {% endif %}
+{% endblock %}

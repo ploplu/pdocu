@@ -1,0 +1,125 @@
+{% extends 'layout.twig' %}
+{% block title %}{{ t('reports') }}{% endblock %}
+{% block content %}
+    <h1>{{ t('admin') }}</h1>
+    {% include 'admin/_nav.twig' with {'active': 'reports'} %}
+
+    <div class="tabs">
+        <a href="{{ url('admin/reports') }}?tab=links" class="{{ tab == 'links' ? 'active' }}">{{ icon('link') }} {{ t('report_links') }}</a>
+        <a href="{{ url('admin/reports') }}?tab=review" class="{{ tab == 'review' ? 'active' }}">{{ icon('calendar') }} {{ t('report_review') }}</a>
+        <a href="{{ url('admin/reports') }}?tab=usage" class="{{ tab == 'usage' ? 'active' }}">{{ icon('bar-chart') }} {{ t('report_usage') }}</a>
+    </div>
+
+    {% if tab == 'links' %}
+        <div class="card">
+            <div class="card-head"><h3>{{ icon('alert') }} {{ t('broken_links') }} <span class="count">{{ broken|length }}</span></h3></div>
+            {% if broken|length == 0 %}<div class="card-body muted">{{ t('broken_links_none', {'count': page_count}) }}</div>{% else %}
+                <div class="table-wrap"><table class="table">
+                    <thead><tr><th>{{ t('page') }}</th><th>{{ t('link') }}</th><th></th></tr></thead>
+                    {% for b in broken %}
+                        <tr><td><a href="{{ page_url(b.path) }}">{{ b.title }}</a><br><small class="muted">/{{ b.path }}</small></td>
+                            <td><code>{{ b.url }}</code> <span class="badge">{{ b.kind == 'media' ? t('file') : t('page') }}</span>
+                                {% if b.moved %}<br><small>{{ t('link_moved_to', {'path': '/' ~ b.moved}) }}</small>{% endif %}</td>
+                            <td><a class="btn small" href="{{ url('edit/' ~ b.path) }}">{{ icon('edit') }} {{ t('edit') }}</a></td></tr>
+                    {% endfor %}
+                </table></div>
+            {% endif %}
+        </div>
+
+        <div class="card">
+            <div class="card-head"><h3>{{ icon('file') }} {{ t('orphan_pages') }} <span class="count">{{ orphans|length }}</span></h3></div>
+            <div class="card-body"><p class="hint">{{ t('orphan_pages_help') }}</p>
+                {% if orphans|length == 0 %}<span class="muted">{{ t('none') }}</span>{% else %}
+                    <ul class="columns">{% for o in orphans %}<li><a href="{{ page_url(o.path) }}">{{ o.title }}</a> <small class="muted">/{{ o.path }}</small></li>{% endfor %}</ul>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-head"><h3>{{ icon('paperclip') }} {{ t('unused_media') }} <span class="count">{{ unused|length }}</span></h3></div>
+            <div class="card-body"><p class="hint">{{ t('unused_media_help') }}</p>
+                {% if unused|length == 0 %}<span class="muted">{{ t('none') }}</span>{% else %}
+                    <form method="post" action="{{ url('admin/reports/media') }}" data-confirm="{{ t('unused_media_confirm') }}">
+                        <input type="hidden" name="_csrf" value="{{ csrf }}">
+                        <label class="check"><input type="checkbox" data-check-all="media[]"> {{ t('select_all') }}</label>
+                        <ul class="plain-list">
+                            {% for u in unused %}
+                                {% set key = (u.folder ? u.folder ~ '/' : '') ~ '_media/' ~ u.file %}
+                                <li><label class="check"><input type="checkbox" name="media[]" value="{{ key }}">
+                                    <a href="{{ url('media/' ~ key) }}" target="_blank" rel="noopener">{{ key }}</a> <span class="muted">{{ u.size|filesize }}</span></label></li>
+                            {% endfor %}
+                        </ul>
+                        <button class="btn small danger" type="submit">{{ icon('trash') }} {{ t('delete_selected') }}</button>
+                    </form>
+                {% endif %}
+            </div>
+        </div>
+    {% elseif tab == 'review' %}
+        <form method="get" class="inline-form" style="margin-bottom:16px">
+            <input type="hidden" name="tab" value="review">
+            <label>{{ t('review_due_within') }} <input type="number" name="days" value="{{ days }}" min="0" max="365" style="width:90px"></label>
+            <label>{{ t('stale_after_months') }} <input type="number" name="stale" value="{{ stale_months }}" min="1" max="120" style="width:90px"></label>
+            <button class="btn small" type="submit">{{ icon('refresh') }} {{ t('apply') }}</button>
+        </form>
+        <div class="card">
+            <div class="card-head"><h3>{{ icon('calendar') }} {{ t('review_due_pages') }} <span class="count">{{ due|length }}</span></h3></div>
+            {% if due|length == 0 %}<div class="card-body muted">{{ t('none') }}</div>{% else %}
+                <div class="table-wrap"><table class="table">
+                    <thead><tr><th>{{ t('page') }}</th><th>{{ t('review_due') }}</th><th>{{ t('last_change') }}</th><th></th></tr></thead>
+                    {% for p in due %}
+                        <tr><td><a href="{{ page_url(p.view) }}">{{ p.title }}</a><br><small class="muted">/{{ p.path }}</small></td>
+                            <td>{% if p.overdue %}<span class="badge badge-draft">{{ t('overdue') }}</span> {% endif %}{{ p.due }}</td>
+                            <td>{{ p.modified|iso_date }} · {{ p.by }}</td>
+                            <td><a class="btn small" href="{{ url('edit/' ~ p.path) }}">{{ icon('edit') }} {{ t('edit') }}</a></td></tr>
+                    {% endfor %}
+                </table></div>
+            {% endif %}
+        </div>
+        <div class="card">
+            <div class="card-head"><h3>{{ icon('clock') }} {{ t('stale_pages', {'months': stale_months}) }} <span class="count">{{ stale|length }}</span></h3></div>
+            {% if stale|length == 0 %}<div class="card-body muted">{{ t('none') }}</div>{% else %}
+                <div class="table-wrap"><table class="table">
+                    {% for p in stale|slice(0, 200) %}
+                        <tr><td><a href="{{ page_url(p.view) }}">{{ p.title }}</a> <small class="muted">/{{ p.path }}</small></td><td>{{ p.modified|iso_date }}</td><td>{{ p.by }}</td></tr>
+                    {% endfor %}
+                </table></div>
+            {% endif %}
+        </div>
+    {% else %}
+        {% if not stats_on %}<div class="flash flash-info">{{ icon('info') }}<div>{{ t('stats_off_hint') }} <a href="{{ url('admin/site') }}">{{ t('site_settings') }}</a></div></div>{% endif %}
+        <div class="inline-form" style="margin-bottom:16px">
+            {% for d in [7, 30, 90, 365] %}<a class="btn small {{ d == days ? 'primary' }}" href="{{ url('admin/reports') }}?tab=usage&amp;days={{ d }}">{{ t('last_days', {'count': d}) }}</a>{% endfor %}
+        </div>
+        <div class="card">
+            <div class="card-head"><h3>{{ icon('bar-chart') }} {{ t('page_views') }} · {{ total }}</h3></div>
+            <div class="card-body">
+                <div class="spark" role="img" aria-label="{{ t('page_views') }}">
+                    {% for day, n in daily %}<span style="height:{{ (n / daily_max * 100)|round }}%" title="{{ day }}: {{ n }}"></span>{% endfor %}
+                </div>
+            </div>
+        </div>
+        <div class="grid-2">
+            <div class="card">
+                <div class="card-head"><h3>{{ t('top_pages') }}</h3></div>
+                {% if top|length == 0 %}<div class="card-body muted">{{ t('none') }}</div>{% else %}
+                    <table class="table">{% for p in top %}<tr><td><a href="{{ page_url(p.view) }}">{{ p.title }}</a></td><td class="num">{{ p.views }}</td></tr>{% endfor %}</table>
+                {% endif %}
+            </div>
+            <div class="card">
+                <div class="card-head"><h3>{{ t('searches') }}</h3></div>
+                {% if searches|length == 0 %}<div class="card-body muted">{{ t('none') }}</div>{% else %}
+                    <table class="table">{% for q, n in searches %}<tr><td><a href="{{ url('search') }}?q={{ q|url_encode }}">{{ q }}</a></td><td class="num">{{ n }}</td></tr>{% endfor %}</table>
+                {% endif %}
+            </div>
+        </div>
+        <div class="card">
+            <div class="card-head"><h3>{{ icon('alert') }} {{ t('searches_no_results') }}</h3></div>
+            <div class="card-body"><p class="hint">{{ t('searches_no_results_help') }}</p>
+                {% if empty_searches|length == 0 %}<span class="muted">{{ t('none') }}</span>{% else %}
+                    <table class="table">{% for q, n in empty_searches %}<tr><td>{{ q }}</td><td class="num">{{ n }}</td></tr>{% endfor %}</table>
+                {% endif %}
+            </div>
+        </div>
+        <p class="hint">{{ t('stats_privacy') }}</p>
+    {% endif %}
+{% endblock %}

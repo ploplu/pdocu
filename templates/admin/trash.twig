@@ -1,0 +1,55 @@
+{% extends 'layout.twig' %}
+{% block title %}{{ t('trash') }}{% endblock %}
+{% block content %}
+    <h1>{{ t('admin') }}</h1>
+    {% include 'admin/_nav.twig' with {'active': 'trash'} %}
+    <p class="hint">{{ t('trash_help') }}</p>
+
+    <div class="card">
+        <div class="card-head"><h3>{{ icon('trash') }} {{ t('trash') }} <span class="count">{{ items|length }}</span></h3>
+            {% if items|length %}
+                <form method="post" action="{{ url('admin/trash') }}" data-confirm="{{ t('trash_empty_confirm') }}">
+                    <input type="hidden" name="_csrf" value="{{ csrf }}"><input type="hidden" name="action" value="empty">
+                    <button class="btn small danger" type="submit">{{ icon('trash') }} {{ t('trash_empty') }}</button>
+                </form>
+            {% endif %}
+        </div>
+        {% if items|length == 0 %}<div class="card-body muted">{{ t('trash_is_empty') }}</div>{% else %}
+            <div class="table-wrap"><table class="table">
+                <thead><tr><th>{{ t('title') }}</th><th>{{ t('deleted_by') }}</th><th>{{ t('date') }}</th><th></th></tr></thead>
+                {% for i in items %}
+                    <tr>
+                        <td>{{ icon(i.type == 'folder' ? 'folder' : 'file') }} <strong>{{ i.title }}</strong>
+                            {% if i.type == 'folder' %}<span class="muted">· {{ t('trash_pages', {'count': i.pages}) }}</span>{% endif %}
+                            <br><small class="muted">/{{ i.path }}</small></td>
+                        <td>{{ i.by }}</td><td>{{ i.at|iso_date }}</td>
+                        <td class="nowrap">
+                            <form method="post" action="{{ url('admin/trash') }}" class="inline">
+                                <input type="hidden" name="_csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ i.id }}">
+                                <button class="btn small" type="submit" name="action" value="restore">{{ icon('restore') }} {{ t('restore') }}</button>
+                            </form>
+                            <form method="post" action="{{ url('admin/trash') }}" class="inline" data-confirm="{{ t('trash_purge_confirm') }}">
+                                <input type="hidden" name="_csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ i.id }}">
+                                <button class="btn small ghost" type="submit" name="action" value="purge" title="{{ t('trash_purge') }}">{{ icon('x') }}</button>
+                            </form>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </table></div>
+        {% endif %}
+    </div>
+
+    {% if older|length %}
+        <div class="card">
+            <div class="card-head"><h3>{{ icon('clock') }} {{ t('deleted_pages') }}</h3></div>
+            <div class="card-body">
+                <p class="hint">{{ t('deleted_pages_history_hint') }}</p>
+                <ul>
+                    {% for p in older %}
+                        <li><a href="{{ url('history/' ~ p.path) }}">{{ p.title }}</a> <span class="muted">/{{ p.path }} · {{ p.last|rev_date }}</span></li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </div>
+    {% endif %}
+{% endblock %}

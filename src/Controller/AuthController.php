@@ -51,6 +51,21 @@ final class AuthController extends BaseController
         return $this->localEnabled() || $this->adEnabled();
     }
 
+    /** @return list<array{url:string,label:string}> single sign-on buttons (OIDC / SAML) */
+    private function ssoButtons(): array
+    {
+        $out = [];
+        $o = (array)($this->config['oidc'] ?? []);
+        if (!empty($o['enabled']) && ($o['issuer'] ?? '') !== '' && ($o['client_id'] ?? '') !== '') {
+            $out[] = ['url' => 'signin/oidc', 'label' => trim((string)($o['label'] ?? '')) ?: $this->t->t('sso_default_label')];
+        }
+        $s = (array)($this->config['saml']['enabled'] ?? false ? $this->config['saml'] : []);
+        if ($s !== [] && ($s['idp_sso_url'] ?? '') !== '' && ($s['idp_cert'] ?? '') !== '') {
+            $out[] = ['url' => 'signin/saml', 'label' => trim((string)($s['label'] ?? '')) ?: 'SAML'];
+        }
+        return $out;
+    }
+
     private function localEnabled(): bool
     {
         return (bool)($this->config['local_users']['enabled'] ?? true);
@@ -80,7 +95,7 @@ final class AuthController extends BaseController
 
     private static function clearIdentity(): void
     {
-        unset($_SESSION['pdocu_user'], $_SESSION['pdocu_local'], $_SESSION['pdocu_local_ver'], $_SESSION['pdocu_auth'],
+        unset($_SESSION['pdocu_user'], $_SESSION['pdocu_local'], $_SESSION['pdocu_local_ver'], $_SESSION['pdocu_auth'], $_SESSION['pdocu_sso'],
             $_SESSION['pdocu_mfa_ok'], $_SESSION['pdocu_mfa_pending'], $_SESSION['pdocu_mfa_setup']);
         foreach (array_keys($_SESSION) as $k) {
             if (str_starts_with((string)$k, 'pdocu_groups_')) {
@@ -113,7 +128,8 @@ final class AuthController extends BaseController
 
     private function renderSignin(ServerRequestInterface $req, ResponseInterface $res, ?string $error = null, int $status = 200): ResponseInterface
     {
-        if (!$this->formEnabled() && $this->windowsEnabled()) {
+        $sso = $this->ssoButtons();
+        if (!$this->formEnabled() && $this->windowsEnabled() && $sso === []) {
             return $this->redirect($res, '/login/?return=' . rawurlencode($this->basePath . $this->returnTo($req)));
         }
         return $this->view->render($req, $res, 'signin.twig', [
@@ -122,6 +138,7 @@ final class AuthController extends BaseController
             'form_enabled' => $this->formEnabled(),
             'ad_enabled' => $this->adEnabled(),
             'local_enabled' => $this->localEnabled(),
+            'sso' => $sso,
             'username' => $this->str($this->body($req), 'username'),
             'error' => $error,
             'no_site' => true,

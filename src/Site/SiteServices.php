@@ -19,8 +19,18 @@ final class SiteServices
     /** @var array<string,array<string,object>> */
     private array $cache = [];
 
-    public function __construct(private readonly string $dataDir, private readonly array $config)
+    public function __construct(
+        private readonly string $dataDir,
+        private readonly array $config,
+        private readonly ?\Pdocu\Util\Secrets $secrets = null,
+    ) {
+    }
+
+    /** Git mirror of the site's content (Admin → Git sync). */
+    public function git(Site $site): \Pdocu\Ops\GitSync
     {
+        return $this->cached($site, \Pdocu\Ops\GitSync::class, fn() => new \Pdocu\Ops\GitSync($this->dir($site), $this->repo($site),
+            $this->history($site), $this->index($site), $this->secrets, (string)($this->config['updater']['git'] ?? 'git')));
     }
 
     private function dir(Site $site): string
@@ -58,6 +68,78 @@ final class SiteServices
     public function index(Site $site): SearchIndex
     {
         return $this->cached($site, SearchIndex::class, fn() => new SearchIndex($this->dir($site) . '/index/search.json'));
+    }
+
+    public function review(Site $site): \Pdocu\Review\ReviewStore
+    {
+        return $this->cached($site, \Pdocu\Review\ReviewStore::class, fn() => new \Pdocu\Review\ReviewStore($this->dir($site) . '/review'));
+    }
+
+    /** Global switch (config git_sync.enabled, Admin → Sign-in & security). */
+    public function gitEnabled(): bool
+    {
+        return (bool)($this->config['git_sync']['enabled'] ?? true);
+    }
+
+    /** Global switch (config api.enabled, Admin → Sign-in & security). */
+    public function apiEnabled(): bool
+    {
+        return (bool)($this->config['api']['enabled'] ?? true);
+    }
+
+    public function writer(Site $site): \Pdocu\Content\PageWriter
+    {
+        return $this->cached($site, \Pdocu\Content\PageWriter::class, function () use ($site) {
+            $git = $this->git($site)->settings();
+            // Git sync "after saving": run once when the request is done
+            $hook = $this->gitEnabled() && $git['enabled'] && $git['auto'] === 'save' ? static fn() => \Pdocu\Ops\GitSync::markDirty($site->id) : null;
+            return new \Pdocu\Content\PageWriter($this->repo($site), $this->history($site), $this->index($site), $this->review($site), $hook);
+        });
+    }
+
+    public function trash(Site $site): \Pdocu\Content\Trash
+    {
+        return $this->cached($site, \Pdocu\Content\Trash::class, fn() => new \Pdocu\Content\Trash($this->dir($site) . '/trash'));
+    }
+
+    public function redirects(Site $site): \Pdocu\Content\Redirects
+    {
+        return $this->cached($site, \Pdocu\Content\Redirects::class, fn() => new \Pdocu\Content\Redirects($this->dir($site) . '/redirects.json'));
+    }
+
+    public function mover(Site $site): \Pdocu\Content\PageMover
+    {
+        return $this->cached($site, \Pdocu\Content\PageMover::class, fn() => new \Pdocu\Content\PageMover(
+            $this->repo($site), $this->writer($site), $this->history($site), $this->index($site),
+            $this->redirects($site), $this->review($site)));
+    }
+
+    /** Page templates (site's own + built-in ones in the given language). */
+    public function templates(Site $site, string $lang = 'en'): \Pdocu\Content\TextBlocks
+    {
+        $builtin = dirname(__DIR__, 2) . '/resources/page-templates/';
+        $dir = is_dir($builtin . $lang) ? $builtin . $lang : $builtin . 'en';
+        return $this->cached($site, 'templates:' . $lang, fn() => new \Pdocu\Content\TextBlocks($this->dir($site) . '/templates', $dir));
+    }
+
+    public function snippets(Site $site): \Pdocu\Content\TextBlocks
+    {
+        return $this->cached($site, 'snippets', fn() => new \Pdocu\Content\TextBlocks($this->dir($site) . '/snippets'));
+    }
+
+    public function stats(Site $site): \Pdocu\Stats\StatsLog
+    {
+        return $this->cached($site, \Pdocu\Stats\StatsLog::class, fn() => new \Pdocu\Stats\StatsLog($this->dir($site) . '/stats'));
+    }
+
+    public function apiTokens(Site $site): \Pdocu\Api\ApiTokenStore
+    {
+        return $this->cached($site, \Pdocu\Api\ApiTokenStore::class, fn() => new \Pdocu\Api\ApiTokenStore($this->dir($site) . '/api-tokens.json'));
+    }
+
+    public function dataDir(Site $site): string
+    {
+        return $this->dir($site);
     }
 
     /** A site's read/edit roles raise the global defaults for its whole tree. */

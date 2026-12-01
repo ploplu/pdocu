@@ -1,0 +1,44 @@
+{% extends 'layout.twig' %}
+{% block title %}{{ t('audit_log') }}{% endblock %}
+{% block content %}
+    <h1>{{ t('admin') }}</h1>
+    {% include 'admin/_nav.twig' with {'active': all ? 'audit_all' : 'audit'} %}
+    <p class="hint">{{ all ? t('audit_help_all') : t('audit_help_site') }}</p>
+
+    <form method="get" class="card">
+        <div class="card-body form-grid audit-filter">
+            <label>{{ t('user') }} <input type="text" name="user" value="{{ f.user }}" maxlength="100"></label>
+            <label>{{ t('event') }}
+                <select name="event"><option value="">{{ t('all') }}</option>
+                    {% for e in events %}<option value="{{ e }}" {{ f.event == e ? 'selected' }}>{{ e }}</option>{% endfor %}</select></label>
+            {% if all %}
+                <label>{{ t('site') }}
+                    <select name="site"><option value="">{{ t('all') }}</option>
+                        {% for s in sites %}<option value="{{ s.id }}" {{ f.site == s.id ? 'selected' }}>{{ s.title() }}</option>{% endfor %}</select></label>
+            {% endif %}
+            <label>{{ t('from') }} <input type="date" name="from" value="{{ f.from }}"></label>
+            <label>{{ t('to') }} <input type="date" name="to" value="{{ f.to }}"></label>
+            <label>{{ t('contains') }} <input type="text" name="text" value="{{ f.text }}" maxlength="100"></label>
+        </div>
+        <div style="padding:0 18px 18px" class="inline-form">
+            <button class="btn" type="submit">{{ icon('search') }} {{ t('filter') }}</button>
+            <a class="btn" href="?{{ query }}{{ query ? '&' : '' }}format=csv">{{ icon('download') }} {{ t('export_csv') }}</a>
+        </div>
+    </form>
+
+    <div class="card">
+        <div class="card-head"><h3>{{ icon('activity') }} {{ t('entries', {'count': entries|length}) }}</h3></div>
+        {% if entries|length == 0 %}<div class="card-body muted">{{ t('none') }}</div>{% else %}
+            <div class="table-wrap"><table class="table audit">
+                <thead><tr><th>{{ t('date') }}</th><th>{{ t('event') }}</th><th>{{ t('user') }}</th>{% if all %}<th>{{ t('site') }}</th>{% endif %}<th>{{ t('details') }}</th><th>IP</th></tr></thead>
+                {% for e in entries %}
+                    <tr><td class="nowrap">{{ e.t|iso_date }}</td><td><code>{{ e.event }}</code></td><td>{{ e.user }}</td>
+                        {% if all %}<td>{{ e.site }}</td>{% endif %}
+                        <td class="details">{% for k, v in e %}{% if k not in ['t', 'event', 'user', 'site', 'ip'] %}<span><em>{{ k }}</em> {{ v is iterable ? v|json_encode : (v is same as(true) ? '✓' : (v is same as(false) ? '–' : v)) }}</span>{% endif %}{% endfor %}</td>
+                        <td class="muted">{{ e.ip }}</td></tr>
+                {% endfor %}
+            </table></div>
+            {% if entries|length >= 500 %}<div class="card-body hint">{{ t('audit_limit_hint') }}</div>{% endif %}
+        {% endif %}
+    </div>
+{% endblock %}

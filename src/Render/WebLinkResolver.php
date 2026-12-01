@@ -7,8 +7,18 @@ use Pdocu\Content\PathGuard;
 
 final class WebLinkResolver implements LinkResolver
 {
-    public function __construct(private readonly string $basePath)
+    public function __construct(
+        private readonly string $basePath,
+        private readonly ?Diagrams $diagrams = null,
+        private readonly string $rootPath = '',
+    ) {
+    }
+
+    /** PlantUML image URL (null = no PlantUML server configured: the source stays a code block). */
+    public function diagramUrl(string $source): ?string
     {
+        $id = $this->diagrams?->register($source);
+        return $id === null ? null : $this->rootPath . '/diagram/' . $id . '.svg';
     }
 
     public function pageUrl(string $path, string $fragment = ''): string

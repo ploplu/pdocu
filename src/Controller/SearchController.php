@@ -68,6 +68,11 @@ final class SearchController extends BaseController
             }
         }
         usort($results, static fn($a, $b) => $b['score'] <=> $a['score'] ?: strcmp($a['title'], $b['title']));
+        // anonymous statistics: what people search for, and what finds nothing
+        if ($q !== '' && $this->ctx->isResolved() && $this->ctx->site()->stats && !str_starts_with($q, 'tag:')
+            && !\Pdocu\Stats\StatsLog::isBot($req->getHeaderLine('User-Agent'))) {
+            $this->services->stats($this->ctx->site())->search($q, count($results));
+        }
         ksort($tags);
 
         return $this->view->render($req, $res, 'search.twig', [

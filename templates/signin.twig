@@ -10,6 +10,12 @@
                 </div>
                 {% if error %}<div class="flash flash-error" role="alert">{{ icon('alert') }}<div>{{ error }}</div></div>{% endif %}
 
+                {% if sso|length %}
+                    <div class="sso-buttons">
+                        {% for b in sso %}<a class="btn primary wide-btn" href="{{ root_url(b.url) }}?return={{ return|url_encode }}">{{ icon('key') }} {{ t('signin_with', {'provider': b.label}) }}</a>{% endfor %}
+                    </div>
+                    {% if form_enabled or windows_enabled %}<div class="auth-sep"><span>{{ t('or') }}</span></div>{% endif %}
+                {% endif %}
                 {% if form_enabled %}
                 <form method="post" action="{{ root_url('signin') }}" autocomplete="on">
                     <input type="hidden" name="_csrf" value="{{ csrf }}">
@@ -24,7 +30,7 @@
                     </div>
                     <div class="form-actions"><button class="btn primary wide-btn" type="submit">{{ icon('login') }} {{ t('login') }}</button></div>
                 </form>
-                {% elseif not windows_enabled %}
+                {% elseif not windows_enabled and not sso|length %}
                     <p class="muted">{{ t('signin_none') }}</p>
                 {% endif %}
 

@@ -1,0 +1,54 @@
+{% extends 'layout.twig' %}
+{% block title %}{{ t('import') }}{% endblock %}
+{% block content %}
+    <h1>{{ t('admin') }}</h1>
+    {% include 'admin/_nav.twig' with {'active': 'import'} %}
+    <p class="hint">{{ t('import_help') }}</p>
+
+    {% if report %}
+        <div class="card">
+            <div class="card-head"><h3>{{ icon('check') }} {{ t('import_report', {'file': report.file}) }}</h3></div>
+            <div class="card-body">
+                <p>{{ t('import_counts', {'pages': report.pages, 'folders': report.folders, 'media': report.media, 'attachments': report.attachments}) }}
+                    <a href="{{ page_url(report.folder) }}">{{ t('open') }}</a></p>
+                {% if report.skipped|length %}
+                    <details><summary>{{ t('import_skipped', {'count': report.skipped|length}) }}</summary>
+                        <ul>{% for p in report.skipped %}<li>/{{ p }}</li>{% endfor %}</ul></details>
+                {% endif %}
+                {% if report.warnings|length %}
+                    <details><summary>{{ t('import_warnings', {'count': report.warnings|length}) }}</summary>
+                        <ul>{% for w in report.warnings %}<li>{{ w }}</li>{% endfor %}</ul></details>
+                {% endif %}
+            </div>
+        </div>
+    {% endif %}
+
+    <form method="post" action="{{ url('admin/import') }}" enctype="multipart/form-data" class="card" data-busy="{{ t('working') }}">
+        <input type="hidden" name="_csrf" value="{{ csrf }}">
+        <div class="card-head"><h3>{{ icon('upload') }} {{ t('import') }}</h3></div>
+        <div class="card-body form-grid">
+            <label class="wide">{{ t('file') }}
+                <input type="file" name="file" required accept=".docx,.pdf,.md,.markdown,.txt,.html,.htm,.zip">
+                <span class="hint">{{ t('import_types') }}{% if not pdf_ok %} {{ t('import_no_pdf') }}{% endif %} · {{ t('attachment_limits', {'max': upload_max|filesize}) }}</span></label>
+            <label>{{ t('import_into') }}
+                <select name="folder">{% for f in folders %}<option value="{{ f.path }}">{{ f.label }}</option>{% endfor %}</select></label>
+            <label>{{ t('title') }} <input type="text" name="title" maxlength="200" placeholder="{{ t('import_title_hint') }}"></label>
+            <label class="check wide"><input type="checkbox" name="overwrite" value="1"> {{ t('import_overwrite') }}</label>
+        </div>
+        <div style="padding:0 18px 18px"><button class="btn primary" type="submit">{{ icon('upload') }} {{ t('import_start') }}</button></div>
+    </form>
+
+    <div class="card">
+        <div class="card-head"><h3>{{ icon('info') }} {{ t('import_sources') }}</h3></div>
+        <div class="card-body">
+            <ul>
+                <li><strong>Word (.docx)</strong> — {{ t('import_docx') }}</li>
+                <li><strong>PDF</strong> — {{ t('import_pdf') }}</li>
+                <li><strong>Markdown / HTML</strong> — {{ t('import_md') }}</li>
+                <li><strong>Confluence</strong> — {{ t('import_confluence') }}</li>
+                <li><strong>DokuWiki</strong> — {{ t('import_dokuwiki') }}</li>
+            </ul>
+            <p class="hint">{{ t('import_cli') }} <code>php bin/pdocu.php import:file|import:confluence|import:dokuwiki …</code></p>
+        </div>
+    </div>
+{% endblock %}

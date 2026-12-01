@@ -1,0 +1,7 @@
+{# A change of this page waits for review. Expects: pending (or null), path #}
+{% if pending %}
+    <div class="flash flash-info review-banner">{{ icon('eye') }}
+        <div>{{ t('pending_change', {'user': pending.author, 'date': pending.at|iso_date}) }}
+            <a class="btn small" href="{{ url('review/' ~ path) }}">{{ t('review_view') }}</a></div>
+    </div>
+{% endif %}
