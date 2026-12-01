@@ -6,6 +6,12 @@ and version numbers follow [Semantic Versioning](https://semver.org/): 1.**2**.0
 
 ## [Unreleased]
 
+## [1.7.1] – 2026-12-01
+
+### Fixed
+- Admin → Reports failed with "Invalid path segment: '_media'" as soon as a page contained an image;
+  links to invalid page names (e.g. `_x`, `CON`) are now listed as broken instead of failing too.
+
 ## [1.7.0] – 2026-12-01
 
 ### Added
@@ -216,7 +222,8 @@ First version.
 - Typemill import: pages, images, attachments and users.
 - Runs on IIS, Apache and nginx. Paths use forward slashes on Windows and Linux.
 
-[Unreleased]: https://github.com/ploplu/pdocu/compare/v1.7.0...HEAD
+[Unreleased]: https://github.com/ploplu/pdocu/compare/v1.7.1...HEAD
+[1.7.1]: https://github.com/ploplu/pdocu/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/ploplu/pdocu/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/ploplu/pdocu/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/ploplu/pdocu/compare/v1.4.0...v1.5.0

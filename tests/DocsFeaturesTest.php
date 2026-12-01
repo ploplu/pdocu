@@ -334,6 +334,34 @@ final class DocsFeaturesTest extends TestCase
         $this->assertStringContainsString('guides/install.html', (string)file_get_contents($out . '/_static/search-index.js'));
     }
 
+    public function testLinkReportWithImagesAndInvalidLinks(): void
+    {
+        $site = new Site('docs');
+        $services = new SiteServices($this->tmp . '/data', []);
+        $repo = $services->repo($site);
+        $m = new FolderMeta();
+        $m->title = 'Guides';
+        $repo->createFolder('guides', $m);
+        @mkdir($repo->mediaDir('guides'), 0777, true);
+        file_put_contents($repo->mediaDir('guides') . '/ok.png', 'png');
+        file_put_contents($repo->mediaDir('guides') . '/unused.png', 'png');
+        $d = new Descriptor();
+        $d->title = 'Install';
+        $repo->save(new Page('guides/install', "![a](_media/ok.png) ![b](_media/gone.png) [x](_hidden/page) [y](CON)", $d));
+
+        $ctx = new \Pdocu\Site\SiteContext(new \Pdocu\Site\SiteRegistry($this->tmp . '/sites.xml'), '');
+        $ctx->set($site);
+        $c = (new \ReflectionClass(\Pdocu\Controller\ContentAdminController::class))->newInstanceWithoutConstructor();
+        foreach (['ctx' => $ctx, 'svc' => $services] as $prop => $value) {
+            (new \ReflectionProperty($c, $prop))->setValue($c, $value);
+        }
+        $r = $c->linkReport();
+        $this->assertSame(['_media/gone.png', '_hidden/page', 'CON'], array_column($r['broken'], 'url'));
+        $this->assertSame(['unused.png'], array_column($r['unused'], 'file'));
+        $this->assertTrue(\Pdocu\Controller\ContentAdminController::mediaFileExists($repo, 'guides/_media/ok.png'));
+        $this->assertFalse(\Pdocu\Controller\ContentAdminController::mediaFileExists($repo, 'guides/_media/gone.png'));
+    }
+
     public function testHealthCheck(): void
     {
         $r = (new HealthCheck(dirname(__DIR__), ['data_dir' => $this->tmp]))->run();

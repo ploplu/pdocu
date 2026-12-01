@@ -351,12 +351,16 @@ final class ContentAdminController extends BaseController
             foreach (LinkRewriter::targets($page->markdown, $folder) as $l) {
                 if ($l['kind'] === 'media') {
                     $usedMedia[$l['target']] = true;
-                    if (!is_file($repo->fsPath($l['target']))) {
+                    if (!self::mediaFileExists($repo, $l['target'])) {
                         $broken[] = ['path' => $p, 'title' => $page->title(), 'url' => $l['url'], 'kind' => 'media'];
                     }
                     continue;
                 }
                 $t = $l['target'];
+                if (!PathGuard::isValid($t)) {
+                    $broken[] = ['path' => $p, 'title' => $page->title(), 'url' => $l['url'], 'kind' => 'page', 'moved' => null];
+                    continue;
+                }
                 if ($repo->pageExists($t)) {
                     $inbound[$t] = ($inbound[$t] ?? 0) + ($t === $p ? 0 : 1);
                 } elseif ($repo->folderExists($t)) {
@@ -384,6 +388,22 @@ final class ContentAdminController extends BaseController
             }
         });
         return ['broken' => $broken, 'orphans' => $orphans, 'unused' => $unused, 'page_count' => count($pages)];
+    }
+
+    /**
+     * "guides/_media/x.png" exists? (fsPath() takes page and folder paths only: "_media" is not a
+     * valid page path segment)
+     */
+    public static function mediaFileExists(PageRepository $repo, string $target): bool
+    {
+        if (!preg_match('#^(?:(.*)/)?' . PageRepository::MEDIA_DIR . '/([^/]+)$#', $target, $m)) {
+            return false;
+        }
+        try {
+            return is_file($repo->mediaDir($m[1] ?? '') . '/' . $m[2]);
+        } catch (InvalidPathException) {
+            return false;
+        }
     }
 
     private function walkMedia(string $folder, callable $fn, int $depth = 0): void
