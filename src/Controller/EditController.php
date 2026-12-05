@@ -150,6 +150,7 @@ final class EditController extends BaseController
             'attachments' => $this->attachmentRows($page),
             'attachments_enabled' => $this->media->attachmentsEnabled(),
             'attachment_max' => $this->media->attachmentMaxBytes(),
+            'allow_svg' => $this->media->svgAllowed(),
             'attachment_types' => $this->media->attachmentTypes(),
             'pending' => $pending,
             'needs_review' => \Pdocu\Content\PageWriter::needsReview($this->reviewOn(), $user, $this->repo->approvalsRequired($page->path)),
@@ -177,6 +178,7 @@ final class EditController extends BaseController
         $status = $this->str($b, 'status', $d->status);
         $d->status = in_array($status, Descriptor::STATUSES, true) ? $status : 'published';
         $d->comment = mb_substr($this->str($b, 'comment'), 0, 500);
+        $d->minorEdit = $existing !== null && $this->str($b, 'minor_edit') === '1';
         $d->setReviewDue($this->str($b, 'review_due'));
         if (array_key_exists('lang', $b)) {
             $d->lang = Descriptor::validLang($this->str($b, 'lang'));
@@ -262,6 +264,9 @@ final class EditController extends BaseController
             return $existing === null ? $this->redirect($res, '/review/' . $path) : $this->redirectToPage($res, $view);
         }
         $this->audit($req, "page.save", ["path" => $path, "rev" => $r['revision']]);
+        if ($site !== null && $this->svc !== null) {
+            $this->svc->contributions($site)->record(\Pdocu\Stats\ContributionLog::kindOf($existing === null, $d->minorEdit), $user->name, $path);
+        }
         View::flash('success', $this->t->t('saved_rev', ['rev' => $r['revision']]));
         return $this->redirectToPage($res, $view);
     }

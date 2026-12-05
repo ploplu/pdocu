@@ -31,6 +31,14 @@
         <input type="hidden" name="_csrf" value="{{ csrf }}">
         <input type="hidden" name="base_modified" value="{{ base_modified }}">
 
+        {# wide screens: the meta box sits right of the editor (CSS grid areas); phones: above it #}
+        <div class="edit-layout">
+        <div class="edit-side" data-edit-side>
+            {# wide screens: settings and images share the column right of the editor as tabs #}
+            <div class="side-tabs" role="tablist">
+                <button type="button" class="side-tab" role="tab" data-side-tab="meta" aria-selected="true">{{ icon('settings') }} {{ t('page_settings') }}</button>
+                <button type="button" class="side-tab" role="tab" data-side-tab="images" aria-selected="false">{{ icon('image') }} {{ t('gallery') }} <span class="count" data-gal-tab-count></span></button>
+            </div>
         <div class="card editor-meta">
             <div class="card-body form-grid">
                 <label class="wide">{{ t('title') }}
@@ -87,7 +95,46 @@
                 {% endif %}
             </div>
         </div>
+        {# Image gallery: the images of the folder's _media/ (filled by editor.js from /api/media/list) #}
+        <div class="card img-gallery" id="images" hidden
+             data-list-url="{{ url('api/media/list') }}?page={{ path|url_encode }}"
+             data-delete-url="{{ url('api/media/delete') }}"
+             data-page-url="{{ url('p/') }}"
+             data-msg-insert="{{ t('gallery_insert') }}"
+             data-msg-alt="{{ t('gallery_alt') }}"
+             data-msg-alt-prompt="{{ t('gallery_alt_prompt') }}"
+             data-msg-replace="{{ t('gallery_replace') }}"
+             data-msg-remove="{{ t('gallery_remove_text') }}"
+             data-msg-delete="{{ t('gallery_delete') }}"
+             data-msg-delete-confirm="{{ t('gallery_delete_confirm') }}"
+             data-msg-in-text="{{ t('gallery_in_text') }}"
+             data-msg-unused="{{ t('gallery_unused') }}"
+             data-msg-others="{{ t('gallery_others') }}"
+             data-msg-others-hidden="{{ t('gallery_others_hidden') }}"
+             data-msg-empty="{{ t('gallery_empty') }}"
+             data-msg-empty-text="{{ t('gallery_empty_text') }}"
+             data-msg-failed="{{ t('gallery_failed') }}">
+            <div class="card-head">
+                <h3>{{ icon('image') }} {{ t('gallery') }} <span class="count" data-gal-count>0</span></h3>
+                <div class="gal-tools">
+                    <span class="gal-seg" role="group" aria-label="{{ t('gallery_filter') }}">
+                        <button type="button" class="btn small" data-gal-filter="text">{{ t('gallery_filter_text') }}</button>
+                        <button type="button" class="btn small" data-gal-filter="all">{{ t('gallery_filter_all') }}</button>
+                    </span>
+                    <label class="btn small" title="{{ t('gallery_upload_hint') }}">{{ icon('upload') }} {{ t('gallery_upload') }}
+                        <input type="file" accept="image/png,image/jpeg,image/gif,image/webp{{ allow_svg ? ',image/svg+xml' }}" multiple hidden data-gal-upload></label>
+                </div>
+            </div>
+            <div class="card-body">
+                <div class="gal-grid" data-gal-grid></div>
+                <p class="muted gal-empty" data-gal-empty hidden></p>
+                <input type="file" accept="image/*" hidden data-gal-replace>
+                <p class="hint">{{ t('gallery_hint') }}</p>
+            </div>
+        </div>
+        </div>
 
+        <div class="edit-main">
         <textarea id="content" name="content" hidden>{{ markdown }}</textarea>
         <div id="editor"
              data-upload-url="{{ url('api/media') }}"
@@ -152,9 +199,12 @@
                 {% endif %}
             </div>
         </div>
+        </div>
+        </div>
 
         <div class="save-bar">
             <input type="text" name="comment" placeholder="{{ t('change_comment') }}" maxlength="500">
+            {% if not is_new %}<label class="check minor-edit" title="{{ t('minor_edit_hint') }}"><input type="checkbox" name="minor_edit" value="1"> {{ t('minor_edit') }}</label>{% endif %}
             <button class="btn primary" type="submit" {{ foreign_lock ? 'disabled' }} data-shortcut-save>{{ icon('save') }} {{ needs_review ? t('submit_for_review') : t('save') }}</button>
             <a class="btn" href="{{ page_url(cancel_path) }}">{{ t('cancel') }}</a>
         </div>

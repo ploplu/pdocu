@@ -1,8 +1,8 @@
 {% extends 'layout.twig' %}
+{% set admin_active = 'git' %}
 {% block title %}{{ t('git_sync') }}{% endblock %}
 {% block content %}
     <h1>{{ t('admin') }}</h1>
-    {% include 'admin/_nav.twig' with {'active': 'git'} %}
     <p class="hint">{{ t('git_help') }}</p>
     {% if not available %}<div class="flash flash-error">{{ icon('alert') }}<div>{{ t('git_missing') }}</div></div>{% endif %}
 

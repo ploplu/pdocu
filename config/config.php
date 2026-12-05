@@ -29,6 +29,7 @@ return [
     'session' => [
         'idle_timeout' => 28800,        // seconds without activity until the session ends (8 h)
         'absolute_timeout' => 86400,    // maximum session lifetime (24 h)
+        'persistent' => false,          // true: stay signed in after closing the browser (until absolute_timeout)
     ],
     // Branding (Admin → Appearance) and PDF layouts (Admin → PDF layouts)
     'settings_file' => __DIR__ . '/settings.json',

@@ -1,8 +1,8 @@
 {% extends 'layout.twig' %}
+{% set admin_active = 'backups' %}
 {% block title %}{{ t('backups') }}{% endblock %}
 {% block content %}
     <h1>{{ t('admin') }}</h1>
-    {% include 'admin/_nav.twig' with {'active': 'backups'} %}
     <p class="hint">{{ t('backups_help') }}</p>
     {% if not zip_ok %}<div class="flash flash-error">{{ icon('alert') }}<div>{{ t('backups_no_zip') }}</div></div>{% endif %}
 

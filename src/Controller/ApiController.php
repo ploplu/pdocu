@@ -188,6 +188,7 @@ final class ApiController extends BaseController
             $d->setReviewDue($body['review_due']);
         }
         $d->comment = mb_substr(is_string($body['comment'] ?? null) ? $body['comment'] : 'API', 0, 500);
+        $d->minorEdit = $existing !== null && !empty($body['minor']);
         $markdown = str_replace(["\r\n", "\r"], "\n", self::utf8($body['markdown']));
         if ($existing !== null && $existing->markdown === $markdown && !isset($body['title']) && !isset($body['tags']) && !isset($body['status'])) {
             return $this->json($res, ['state' => 'unchanged', 'revision' => $d->revision] + $this->meta($path, $d));
@@ -199,6 +200,9 @@ final class ApiController extends BaseController
             return $this->error($res, 400, $e->getMessage());
         }
         $this->audit($req, $r['state'] === 'review' ? 'review.submit' : 'page.save', ['path' => $path, 'rev' => $r['revision'], 'via' => 'api']);
+        if ($r['state'] !== 'review') {
+            $this->svc->contributions($this->ctx->site())->record(\Pdocu\Stats\ContributionLog::kindOf($existing === null, $d->minorEdit), $user->name, $path);
+        }
         return $this->json($res, ['state' => $r['state'], 'revision' => $r['revision']] + $this->meta($path, $d), $existing === null ? 201 : 200);
     }
 

@@ -1,9 +1,9 @@
 {% extends 'layout.twig' %}
+{% set admin_active = 'site_roles' %}
 {% block title %}{{ t('site_roles') }}{% endblock %}
 {% block content %}
     {% import 'admin/_role_macros.twig' as m %}
     <h1>{{ t('admin') }}</h1>
-    {% include 'admin/_nav.twig' with {'active': 'site_roles'} %}
 
     <form method="post" action="{{ url('admin/site/roles') }}">
         <input type="hidden" name="_csrf" value="{{ csrf }}">

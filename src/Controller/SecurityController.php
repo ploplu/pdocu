@@ -91,6 +91,11 @@ final class SecurityController extends BaseController
                 default => is_string($b[$field] ?? null) ? $b[$field] : '',
             };
         }
+        unset($in['session.signed_out_before']);
+        // edited in Admin → Features
+        foreach (SecuritySettings::FEATURE_KEYS as $k) {
+            unset($in[$k]);
+        }
         // the form shows minutes
         foreach (['lock.seconds', 'session.idle', 'session.absolute'] as $k) {
             $in[$k] = (int)$in[$k] * 60;
@@ -111,7 +116,7 @@ final class SecurityController extends BaseController
         $this->store->save($in);
         $this->audit($req, 'security.save', [
             'local' => $in['login.local'], 'ad' => $in['login.ad'], 'windows' => $in['login.windows'],
-            'guest_links' => $in['login.guest_links'], 'mfa' => $in['mfa.mode'],
+            'mfa' => $in['mfa.mode'],
         ]);
         View::flash('success', $this->t->t('saved'));
         return $this->redirect($res, '/admin/security');
@@ -175,6 +180,54 @@ final class SecurityController extends BaseController
         $result = (new LdapAuthenticator((array)($this->config['ldap'] ?? [])))->test($lookup);
         $this->audit($req, 'security.ad_test', ['ok' => !in_array(false, array_column($result, 'ok'), true)]);
         return $this->render($req, $res, ['ad_test' => $result, 'ad_lookup' => $lookup]);
+    }
+
+    /** GET /admin/features — optional parts of pdocu: guest links, REST API, Git sync, health check */
+    public function features(ServerRequestInterface $req, ResponseInterface $res): ResponseInterface
+    {
+        $this->guard($req);
+        $v = [];
+        foreach (SecuritySettings::FEATURE_KEYS as $k) {
+            $v[$k] = SecuritySettings::current($this->config, $k);
+        }
+        return $this->view->render($req, $res, 'admin/features.twig', [
+            'v' => $v,
+            'health_token_example' => bin2hex(random_bytes(16)),
+            'security_file' => \Pdocu\App::securityFile($this->root, $this->config),
+            'no_site' => true,
+        ]);
+    }
+
+    /** POST /admin/features */
+    public function saveFeatures(ServerRequestInterface $req, ResponseInterface $res): ResponseInterface
+    {
+        $this->guard($req);
+        $b = $this->body($req);
+        $in = [];
+        foreach (SecuritySettings::FEATURE_KEYS as $k) {
+            $field = str_replace('.', '_', $k);
+            $in[$k] = SecuritySettings::FIELDS[$k][1] === 'bool' ? ($b[$field] ?? '') === '1'
+                : (is_string($b[$field] ?? null) ? $b[$field] : '');
+        }
+        $this->store->save($in);
+        $this->audit($req, 'features.save', [
+            'guest_links' => $in['login.guest_links'], 'api' => $in['feature.api'], 'git' => $in['feature.git'], 'health' => $in['feature.health'],
+        ]);
+        View::flash('success', $this->t->t('saved'));
+        return $this->redirect($res, '/admin/features');
+    }
+
+    /** POST /admin/security/sign-out-all — ends every session except the current one */
+    public function signOutAll(ServerRequestInterface $req, ResponseInterface $res): ResponseInterface
+    {
+        $this->guard($req);
+        $now = time();
+        $this->store->set('session.signed_out_before', $now);
+        // keep the administrator who clicked signed in
+        $_SESSION['pdocu_start'] = $now;
+        $this->audit($req, 'security.sign_out_all');
+        View::flash('success', $this->t->t('sec_sign_out_all_done'));
+        return $this->redirect($res, '/admin/security');
     }
 
     /** POST /admin/security/mfa-reset — removes someone's second factor (lost phone) */

@@ -1,8 +1,8 @@
 {% extends 'layout.twig' %}
+{% set admin_active = all ? 'audit_all' : 'audit' %}
 {% block title %}{{ t('audit_log') }}{% endblock %}
 {% block content %}
     <h1>{{ t('admin') }}</h1>
-    {% include 'admin/_nav.twig' with {'active': all ? 'audit_all' : 'audit'} %}
     <p class="hint">{{ all ? t('audit_help_all') : t('audit_help_site') }}</p>
 
     <form method="get" class="card">

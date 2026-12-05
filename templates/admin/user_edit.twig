@@ -1,8 +1,8 @@
 {% extends 'layout.twig' %}
+{% set admin_active = 'users' %}
 {% block title %}{{ is_new ? t('new_user') : a.username }}{% endblock %}
 {% block content %}
     <h1>{{ is_new ? t('new_user') : a.label() }}</h1>
-    {% include 'admin/_nav.twig' with {'active': 'users'} %}
     {% for e in errors %}<div class="flash flash-error">{{ icon('alert') }}<div>{{ t(e, {'min': min_length}) }}</div></div>{% endfor %}
 
     <form method="post" action="{{ root_url('admin/users/save') }}" autocomplete="off" style="max-width:820px">

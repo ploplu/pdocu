@@ -21,6 +21,9 @@
     // follows the page's resolved scheme (theme / reader choice / OS)
     var dark = document.documentElement.getAttribute('data-scheme') === 'dark';
 
+    // set by the image gallery below: reloads it after an upload
+    var refreshGallery = function () {};
+
     function upload(blob, name, kind) {
         var fd = new FormData();
         fd.append('file', blob, name || blob.name || 'image.png');
@@ -54,6 +57,7 @@
                 var name = blob.name && blob.name !== 'image.png' ? blob.name : 'pasted-' + Date.now() + '.png';
                 upload(blob, name).then(function (j) {
                     callback(j.url, (blob.name || 'image').replace(/\.[a-z0-9]+$/i, ''));
+                    refreshGallery();
                 }).catch(function (err) {
                     alert(ds.msgUploadFailed + ': ' + err.message);
                 });
@@ -120,6 +124,7 @@
                     }
                     existing = j.url;
                     dirty = true;
+                    refreshGallery();
                     if (exitAfterSave) { close(); } else { post({ action: 'status', modified: false }); }
                 }).catch(function (err) { alert(ds.msgUploadFailed + ': ' + err.message); });
             } else if (msg.event === 'exit') {
@@ -318,6 +323,231 @@
         });
         list.addEventListener('input', function () { dirty = true; });
         if (readonly) { att.querySelectorAll('input, button').forEach(function (i) { i.disabled = true; }); }
+    }
+
+    // --- Settings / images tabs right of the editor (wide screens) -----------------
+    var side = form.querySelector('[data-edit-side]');
+    if (side) {
+        var TKEY = 'pdocu.editSideTab';
+        var showTab = function (name) {
+            side.setAttribute('data-tab', name);
+            side.querySelectorAll('[data-side-tab]').forEach(function (b) {
+                b.setAttribute('aria-selected', b.getAttribute('data-side-tab') === name ? 'true' : 'false');
+            });
+        };
+        var stored = 'meta';
+        try { stored = localStorage.getItem(TKEY) || 'meta'; } catch (e) { /* storage unavailable */ }
+        showTab(location.hash === '#gallery' || stored === 'images' ? 'images' : 'meta');
+        side.querySelectorAll('[data-side-tab]').forEach(function (b) {
+            b.addEventListener('click', function () {
+                var name = b.getAttribute('data-side-tab');
+                showTab(name);
+                try { localStorage.setItem(TKEY, name); } catch (e) { /* ignore */ }
+            });
+        });
+    }
+
+    // --- Image gallery ---------------------------------------------------------
+    // The images of the folder's _media/: which are in the text, which other pages use them;
+    // insert, change the alt text, replace, remove from the text, delete unused files, upload.
+    var gal = document.getElementById('images');
+    if (gal && gal.getAttribute('data-list-url')) {
+        (function () {
+            var g = gal.dataset;
+            var grid = gal.querySelector('[data-gal-grid]');
+            var emptyEl = gal.querySelector('[data-gal-empty]');
+            var countEl = gal.querySelector('[data-gal-count]');
+            var upIn = gal.querySelector('[data-gal-upload]');
+            var repIn = gal.querySelector('[data-gal-replace]');
+            var FKEY = 'pdocu.galleryFilter';
+            var filter = 'all';
+            try { filter = localStorage.getItem(FKEY) || 'all'; } catch (e) { /* storage unavailable */ }
+            var images = [];
+            var replacing = null;
+
+            function reEsc(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+            // any URL form of the file: "/base/media/folder/_media/x.png", "_media/x.png", "./_media/x.png"
+            function urlRe(img) { return '[^\\s()<>"\']*_media/' + reEsc(img.file); }
+            function imageRe(img) {
+                return new RegExp('!\\[([^\\]]*)\\]\\(\\s*<?(' + urlRe(img) + ')>?(\\s+"[^"]*")?\\s*\\)', 'g');
+            }
+            function inText(img, md) { return md.indexOf('_media/' + img.file) >= 0; }
+            function altFor(img) {
+                return img.file.replace(/\.[a-z0-9]+$/i, '').replace(/-[0-9a-f]{8}$/, '').replace(/[-_]+/g, ' ').trim() || 'image';
+            }
+            function fmtSize(b) {
+                return b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
+            }
+            function node(tag, cls, text) {
+                var n = document.createElement(tag);
+                if (cls) { n.className = cls; }
+                if (text !== undefined) { n.textContent = text; }
+                return n;
+            }
+            function action(act, label, extra) {
+                var b = node('button', 'btn small' + (extra ? ' ' + extra : ''), label);
+                b.type = 'button';
+                b.setAttribute('data-gal-act', act);
+                if (readonly) { b.disabled = true; }
+                return b;
+            }
+
+            function render() {
+                var md = editor.getMarkdown();
+                var inCount = 0;
+                images.forEach(function (img) { img.inText = inText(img, md); if (img.inText) { inCount++; } });
+                countEl.textContent = images.length;
+                var tabCount = form.querySelector('[data-gal-tab-count]');
+                if (tabCount) { tabCount.textContent = images.length; }
+                gal.querySelectorAll('[data-gal-filter]').forEach(function (b) {
+                    var f = b.getAttribute('data-gal-filter');
+                    b.classList.toggle('primary', f === filter);
+                    b.setAttribute('aria-pressed', f === filter ? 'true' : 'false');
+                    var c = b.querySelector('.gal-n') || b.appendChild(node('span', 'gal-n'));
+                    c.textContent = ' ' + (f === 'text' ? inCount : images.length);
+                });
+                grid.textContent = '';
+                var shown = images.filter(function (img) { return filter === 'all' || img.inText; });
+                shown.forEach(function (img, i) {
+                    var fig = node('figure', 'gal-item' + (img.inText ? ' in-text' : ''));
+                    fig.setAttribute('data-i', String(images.indexOf(img)));
+                    var thumb = node('button', 'gal-thumb');
+                    thumb.type = 'button';
+                    thumb.title = g.msgInsert;
+                    thumb.setAttribute('data-gal-act', 'insert');
+                    if (readonly) { thumb.disabled = true; }
+                    var im = node('img');
+                    im.loading = 'lazy';
+                    im.alt = '';
+                    im.src = img.url;
+                    thumb.appendChild(im);
+                    fig.appendChild(thumb);
+                    var cap = node('figcaption');
+                    var name = node('span', 'gal-name', img.file);
+                    name.title = img.file;
+                    cap.appendChild(name);
+                    cap.appendChild(node('span', 'gal-meta', (img.width ? img.width + '×' + img.height + ' · ' : '') + fmtSize(img.size)));
+                    var badges = node('span', 'gal-badges');
+                    if (img.inText) { badges.appendChild(node('span', 'badge gal-badge-text', g.msgInText)); }
+                    if (img.others.length) {
+                        var o = node('span', 'badge gal-badge-others', g.msgOthers.replace('{count}', img.others.length));
+                        o.title = img.others.map(function (p) { return p.path ? p.title + ' (/' + p.path + ')' : g.msgOthersHidden; }).join('\n');
+                        badges.appendChild(o);
+                    }
+                    if (!img.inText && !img.others.length) { badges.appendChild(node('span', 'badge gal-badge-unused', g.msgUnused)); }
+                    cap.appendChild(badges);
+                    var acts = node('span', 'gal-actions');
+                    acts.appendChild(action('insert', g.msgInsert));
+                    if (img.inText) {
+                        acts.appendChild(action('alt', g.msgAlt));
+                        acts.appendChild(action('replace', g.msgReplace));
+                        acts.appendChild(action('remove', g.msgRemove));
+                    } else if (!img.others.length) {
+                        acts.appendChild(action('delete', g.msgDelete, 'danger'));
+                    }
+                    cap.appendChild(acts);
+                    fig.appendChild(cap);
+                    grid.appendChild(fig);
+                });
+                emptyEl.hidden = shown.length > 0;
+                emptyEl.textContent = images.length ? g.msgEmptyText : g.msgEmpty;
+            }
+
+            function load() {
+                return fetch(g.listUrl, { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+                    .then(function (r) { if (!r.ok) { throw new Error(r.statusText); } return r.json(); })
+                    .then(function (j) { images = j.images || []; gal.hidden = false; render(); })
+                    .catch(function () { /* no gallery (e.g. no folder yet): leave it hidden */ });
+            }
+            refreshGallery = load;
+
+            var timer = null;
+            editor.on('change', function () { clearTimeout(timer); timer = setTimeout(render, 400); });
+
+            gal.querySelectorAll('[data-gal-filter]').forEach(function (b) {
+                b.addEventListener('click', function () {
+                    filter = b.getAttribute('data-gal-filter');
+                    try { localStorage.setItem(FKEY, filter); } catch (e) { /* ignore */ }
+                    render();
+                });
+            });
+
+            function insert(img) {
+                editor.focus();
+                editor.exec('addImage', { imageUrl: img.url, altText: altFor(img) });
+            }
+            function rewrite(fn) {
+                var md = editor.getMarkdown();
+                var out = fn(md);
+                if (out !== md) { editor.setMarkdown(out, false); dirty = true; }
+                render();
+            }
+
+            grid.addEventListener('click', function (e) {
+                var b = e.target.closest('[data-gal-act]');
+                var fig = b && b.closest('.gal-item');
+                if (!b || !fig || readonly) { return; }
+                var img = images[+fig.getAttribute('data-i')];
+                var act = b.getAttribute('data-gal-act');
+                if (act === 'insert') {
+                    insert(img);
+                } else if (act === 'alt') {
+                    var m = imageRe(img).exec(editor.getMarkdown());
+                    var alt = window.prompt(g.msgAltPrompt, m ? m[1] : altFor(img));
+                    if (alt === null) { return; }
+                    alt = alt.replace(/[\[\]\n]/g, ' ').trim();
+                    rewrite(function (md) {
+                        return md.replace(imageRe(img), function (all, old, url, title) { return '![' + alt + '](' + url + (title || '') + ')'; });
+                    });
+                } else if (act === 'remove') {
+                    rewrite(function (md) {
+                        return md.replace(imageRe(img), '')
+                            .replace(new RegExp('<img\\b[^>]*src=["\']' + urlRe(img) + '["\'][^>]*>', 'gi'), '')
+                            .replace(/\n{3,}/g, '\n\n');
+                    });
+                } else if (act === 'replace') {
+                    replacing = img;
+                    repIn.click();
+                } else if (act === 'delete') {
+                    if (!window.confirm(g.msgDeleteConfirm.replace('{file}', img.file))) { return; }
+                    var fd = new FormData();
+                    fd.append('page', ds.page);
+                    fd.append('file', img.file);
+                    fd.append('_csrf', ds.csrf);
+                    fetch(g.deleteUrl, { method: 'POST', body: fd, credentials: 'same-origin',
+                        headers: { 'X-CSRF-Token': ds.csrf, 'Accept': 'application/json' } })
+                        .then(function (r) { return r.json().then(function (j) { if (!r.ok) { throw new Error(j.error || r.statusText); } }); })
+                        .then(load)
+                        .catch(function (err) { alert(g.msgFailed + ': ' + err.message); });
+                }
+            });
+
+            // replace: upload the new image, then point every reference in the text to it
+            repIn.addEventListener('change', function () {
+                var file = repIn.files[0];
+                var img = replacing;
+                repIn.value = '';
+                if (!file || !img) { return; }
+                upload(file, file.name).then(function (j) {
+                    rewrite(function (md) { return md.replace(new RegExp(urlRe(img), 'g'), j.url); });
+                    return load();
+                }).catch(function (err) { alert(ds.msgUploadFailed + ': ' + err.message); });
+            });
+
+            upIn.addEventListener('change', function () {
+                var files = Array.prototype.slice.call(upIn.files);
+                upIn.value = '';
+                Promise.all(files.map(function (f) {
+                    return upload(f, f.name).catch(function (err) { alert(ds.msgUploadFailed + ' (' + f.name + '): ' + err.message); });
+                })).then(function () {
+                    filter = 'all';
+                    return load();
+                });
+            });
+            if (readonly) { upIn.disabled = true; }
+
+            load();
+        })();
     }
 
     // --- Rich HTML paste while in Markdown mode -------------------------------

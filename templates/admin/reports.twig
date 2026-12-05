@@ -1,13 +1,14 @@
 {% extends 'layout.twig' %}
+{% set admin_active = 'reports' %}
 {% block title %}{{ t('reports') }}{% endblock %}
 {% block content %}
     <h1>{{ t('admin') }}</h1>
-    {% include 'admin/_nav.twig' with {'active': 'reports'} %}
 
     <div class="tabs">
         <a href="{{ url('admin/reports') }}?tab=links" class="{{ tab == 'links' ? 'active' }}">{{ icon('link') }} {{ t('report_links') }}</a>
         <a href="{{ url('admin/reports') }}?tab=review" class="{{ tab == 'review' ? 'active' }}">{{ icon('calendar') }} {{ t('report_review') }}</a>
         <a href="{{ url('admin/reports') }}?tab=usage" class="{{ tab == 'usage' ? 'active' }}">{{ icon('bar-chart') }} {{ t('report_usage') }}</a>
+        <a href="{{ url('admin/reports') }}?tab=contrib" class="{{ tab == 'contrib' ? 'active' }}">{{ icon('users') }} {{ t('report_contrib') }}</a>
     </div>
 
     {% if tab == 'links' %}
@@ -85,7 +86,7 @@
                 </table></div>
             {% endif %}
         </div>
-    {% else %}
+    {% elseif tab == 'usage' %}
         {% if not stats_on %}<div class="flash flash-info">{{ icon('info') }}<div>{{ t('stats_off_hint') }} <a href="{{ url('admin/site') }}">{{ t('site_settings') }}</a></div></div>{% endif %}
         <div class="inline-form" style="margin-bottom:16px">
             {% for d in [7, 30, 90, 365] %}<a class="btn small {{ d == days ? 'primary' }}" href="{{ url('admin/reports') }}?tab=usage&amp;days={{ d }}">{{ t('last_days', {'count': d}) }}</a>{% endfor %}
@@ -100,9 +101,10 @@
         </div>
         <div class="grid-2">
             <div class="card">
-                <div class="card-head"><h3>{{ t('top_pages') }}</h3></div>
+                <div class="card-head"><h3>{{ all ? t('views_per_page') : t('top_pages') }} <span class="count">{{ view_pages }}</span></h3>
+                    {% if view_pages > 25 %}<a class="btn small" href="{{ url('admin/reports') }}?tab=usage&amp;days={{ days }}{{ all ? '' : '&all=1' }}">{{ all ? t('show_top') : t('show_all') }}</a>{% endif %}</div>
                 {% if top|length == 0 %}<div class="card-body muted">{{ t('none') }}</div>{% else %}
-                    <table class="table">{% for p in top %}<tr><td><a href="{{ page_url(p.view) }}">{{ p.title }}</a></td><td class="num">{{ p.views }}</td></tr>{% endfor %}</table>
+                    <div class="table-wrap"><table class="table">{% for p in top %}<tr><td>{% if p.exists %}<a href="{{ page_url(p.view) }}">{{ p.title }}</a>{% else %}<span class="muted">{{ p.title }}</span> <small class="muted">({{ t('stats_deleted') }})</small>{% endif %}</td><td class="num">{{ p.views }}</td></tr>{% endfor %}</table></div>
                 {% endif %}
             </div>
             <div class="card">
@@ -121,5 +123,28 @@
             </div>
         </div>
         <p class="hint">{{ t('stats_privacy') }}</p>
+    {% elseif tab == 'contrib' %}
+        <div class="inline-form" style="margin-bottom:16px">
+            {% for d in [7, 30, 90, 365, 0] %}<a class="btn small {{ d == days ? 'primary' }}" href="{{ url('admin/reports') }}?tab=contrib&amp;days={{ d }}">{{ d == 0 ? t('all_time') : t('last_days', {'count': d}) }}</a>{% endfor %}
+        </div>
+        <div class="card">
+            <div class="card-head"><h3>{{ icon('users') }} {{ t('contrib_per_user') }} <span class="count">{{ users|length }}</span></h3></div>
+            {% if users|length == 0 %}<div class="card-body muted">{{ t('none') }}</div>{% else %}
+                <div class="table-wrap"><table class="table">
+                    <thead><tr><th>{{ t('username') }}</th><th class="num">{{ t('contrib_create') }}</th><th class="num">{{ t('contrib_edit') }}</th><th class="num">{{ t('contrib_minor') }}</th><th class="num">{{ t('contrib_delete') }}</th><th class="num">{{ t('contrib_revert') }}</th><th class="num">{{ t('contributions') }}</th></tr></thead>
+                    {% for name, u in users %}
+                        <tr><td>{{ name }}</td><td class="num">{{ u.create }}</td><td class="num">{{ u.edit }}</td><td class="num">{{ u.minor }}</td><td class="num">{{ u.delete }}</td><td class="num">{{ u.revert }}</td><td class="num"><strong>{{ u.total }}</strong></td></tr>
+                    {% endfor %}
+                    <tfoot><tr><th>{{ t('total') }}</th><th class="num">{{ totals.create }}</th><th class="num">{{ totals.edit }}</th><th class="num">{{ totals.minor }}</th><th class="num">{{ totals.delete }}</th><th class="num">{{ totals.revert }}</th><th class="num">{{ totals.total }}</th></tr></tfoot>
+                </table></div>
+            {% endif %}
+        </div>
+        <div class="card">
+            <div class="card-head"><h3>{{ icon('edit') }} {{ t('contrib_pages') }}</h3></div>
+            {% if pages|length == 0 %}<div class="card-body muted">{{ t('none') }}</div>{% else %}
+                <table class="table">{% for p in pages %}<tr><td>{% if p.exists %}<a href="{{ page_url(p.view) }}">{{ p.title }}</a>{% else %}<span class="muted">{{ p.title }}</span> <small class="muted">({{ t('stats_deleted') }})</small>{% endif %}</td><td class="num">{{ p.changes }}</td></tr>{% endfor %}</table>
+            {% endif %}
+        </div>
+        <p class="hint">{{ t('contrib_help') }}</p>
     {% endif %}
 {% endblock %}

@@ -128,6 +128,11 @@ final class SiteServices
         return $this->cached($site, 'snippets', fn() => new \Pdocu\Content\TextBlocks($this->dir($site) . '/snippets'));
     }
 
+    public function contributions(Site $site): \Pdocu\Stats\ContributionLog
+    {
+        return $this->cached($site, \Pdocu\Stats\ContributionLog::class, fn() => new \Pdocu\Stats\ContributionLog($this->dir($site) . '/stats/contrib'));
+    }
+
     public function stats(Site $site): \Pdocu\Stats\StatsLog
     {
         return $this->cached($site, \Pdocu\Stats\StatsLog::class, fn() => new \Pdocu\Stats\StatsLog($this->dir($site) . '/stats'));

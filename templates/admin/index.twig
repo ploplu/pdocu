@@ -1,8 +1,8 @@
 {% extends 'layout.twig' %}
+{% set admin_active = 'site' %}
 {% block title %}{{ t('admin') }}{% endblock %}
 {% block content %}
     <h1>{{ t('admin') }}</h1>
-    {% include 'admin/_nav.twig' with {'active': 'site'} %}
 
     <div class="card">
         <div class="card-head"><h3>{{ icon('user') }} {{ t('identity_check') }}</h3></div>

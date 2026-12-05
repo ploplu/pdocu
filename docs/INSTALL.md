@@ -202,6 +202,9 @@ wizard instead creates a local superadmin account). Later changes are made in
 - **Local users.**
 - **Superadmins.**
 - **Sign-in & security** (see below).
+- **Features:** switch guest links, the REST API, Git sync and the health check on or off for all
+  sites (plus the health check token). Turned off, a feature disappears from the menus and its
+  addresses answer 404; its settings are kept.
 - **Appearance:** theme, branding, custom CSS, the PlantUML server and the draw.io editor.
 - **PDF layouts.**
 - **Backups** (see [Backup](#backup)).
@@ -301,7 +304,8 @@ the config files apply again.
 | Local accounts | User name and password managed in pdocu (Admin → Local users). |
 | Active Directory with user name and password | The sign-in form checks the password against AD over LDAP. Works on any web server, including shared hosting with network access to a domain controller, and needs no Windows sign-in. A local account with the same name takes precedence. People can type `jdoe`, `CORP\jdoe` or `jdoe@corp.example`. |
 | Windows / web server sign-in | Single sign-on through IIS Windows authentication, Kerberos or a reverse proxy (see [Username detection](#username-detection)). |
-| Guest links | Read access without an account (see [Guest links](#guest-links-magic-links)). Turned off, all existing links stop working. |
+
+Guest links (read access without an account) are switched on and off under **Admin → Features**.
 
 The page refuses changes that would lock you out: at least one of local, AD or Windows sign-in
 stays on, and you can't turn off the method you're signed in with.
@@ -353,9 +357,24 @@ Authenticator, FreeOTP, 1Password, Bitwarden …):
   stored encrypted in `data/auth/mfa.json`, and recovery codes only as hashes.
 - You can only make MFA required after you've set it up for your own account.
 
-**Passwords, lockout and sessions:** minimum password length and character types (local
-accounts); failed attempts before lockout and the lockout time; sign-out after inactivity and
-maximum session length.
+**Passwords and lockout:** minimum password length and character types (local accounts); failed
+attempts before lockout and the lockout time.
+
+**Sessions: when people must sign in again** (one setting for all sites):
+
+- **Sign out after inactivity** (default 480 minutes): nothing clicked for this long means signing in again.
+- **Maximum session length** (default 1440 minutes = one day, up to 30 days): after this long
+  people sign in again even if they were active.
+- **Stay signed in after closing the browser** (default off): the session cookie then lasts until
+  the maximum session length, also across browser restarts.
+- **Sign out everyone now** ends all sessions except your own, e.g. after role changes or a lost device.
+
+This applies to sign-ins that pdocu remembers in a session: local accounts, AD, OpenID Connect,
+SAML, Windows sign-in through `/login` and guest links. Users that the web server signs in on every
+request (IIS Windows authentication, Kerberos) are recognized again right away. pdocu sets PHP's
+`session.gc_maxlifetime` to the inactivity limit; if other PHP applications share the same session
+folder, their cleanup can still end pdocu sessions early, so set `'session_dir'` in `config.php`
+to a folder of its own (for example `dirname(__DIR__) . '/data/sessions'`).
 
 **Content protection:**
 
@@ -422,7 +441,7 @@ the link from the list.
 - The site must require **reader** to read (`read="reader"`). On a public site the links are
   not needed. On a site that requires editor, they don't open it. Admin → Guest links warns
   about both cases.
-- To turn the feature off, set `'magic_links' => ['enabled' => false]`.
+- To turn the feature off, use **Admin → Features** or set `'magic_links' => ['enabled' => false]`.
 
 Anyone who has the link can use it, so post it only where your audience is. A helpdesk site that
 is itself only reachable internally is a good place.
@@ -615,6 +634,24 @@ Toast UI Editor (bundled, no CDN):
 - While you edit, the page is locked (15 min, renewed automatically). If someone saved
   in the meantime, the save is refused with a conflict message and your text is kept.
 - **Ctrl+S** saves.
+- On screens 1000 px and wider, the page settings sit right of the editor; on smaller screens
+  above it.
+
+### Image gallery
+
+The **Images** tab next to the editor (below the editor on small screens) shows the images in the
+folder's `_media/`, newest first, filtered to *In this text* or *All in the folder*:
+
+- Badges: **in text** (used in what you are editing), **N other page(s)** (hover for the list; pages
+  you may not read are only counted) and **unused**.
+- **Click an image** (or *Insert*) to insert it at the cursor, in Markdown and WYSIWYG mode.
+- For images in the text: **Alt text** changes the description of every occurrence, **Replace**
+  uploads a new image and points every occurrence to it, **Remove from text** takes it out.
+- **Delete** removes the file; only offered and allowed when no page uses it.
+- **Upload** adds images (several at once); pasted and dropped images appear right away too.
+
+Text changes take effect when you save; deleting a file happens immediately. Older revisions in
+the history are not checked, so a deleted image is missing there.
 
 ### Reading
 
@@ -1172,7 +1209,17 @@ practice.
 - **Usage:** page views per day, the most read pages, what people searched for and which searches
   found nothing. Collected only when the site setting *Count page views and searches* is on;
   stored anonymously in `data/sites/<site>/stats/` (page, day, search words — no user names, IP
-  addresses or cookies; bots are skipped).
+  addresses or cookies; bots are skipped). **Show all** lists the views of every page.
+- **Contributions:** per user, how many pages they created, edited, edited as a *minor edit*,
+  deleted and reverted (restored an older revision), and the sum of those as *contributions*;
+  plus the most changed pages. Periods: 7, 30, 90, 365 days or all time. Counted are published
+  changes from the editor and the API, approved reviews (for the author), deleted pages and
+  restores; moves and automatic link updates are not. Stored in `data/sites/<site>/stats/contrib/`
+  (always on, as the same names are in the page history anyway).
+
+**Minor edits:** the editor has a *Minor edit* checkbox next to the change comment (for typos and
+formatting). Minor edits are marked “m” in the page history and counted separately; through the
+API send `"minor": true`.
 
 **Admin → Audit log** shows the security-relevant events of the site (saves, deletions, moves,
 reviews, imports, role and setting changes, API tokens, sign-ins); superadmins see every site under
@@ -1224,7 +1271,7 @@ monitoring. It is answered before sessions and sign-in, so probes leave no trace
 the data folder is writable, the free disk space (warn below 1 GB or 5 %, fail below 100 MB), the
 PHP extensions, that the configuration is readable and that scheduled backups are not overdue.
 
-With a token (Admin → Sign-in & security → Features, or `'health' => ['token' => '…']`) and
+With a token (Admin → Features, or `'health' => ['token' => '…']`) and
 `Authorization: Bearer <token>` (or `?token=<token>`), every check is listed with its details and
 the version. `'health' => ['enabled' => false]` switches it off.
 
@@ -1233,15 +1280,14 @@ the version. `'health' => ['enabled' => false]` switches it off.
 **Admin → API tokens** (site admins) creates tokens for scripts and CI pipelines. A token belongs to
 one site, is shown once and stored only as a hash; it can expire and be revoked.
 
-The API can be switched off for the whole installation under **Admin → Sign-in & security →
-Features** (or `'api' => ['enabled' => false]` in `config.local.php`): `/api/v1` then answers 404
+The API can be switched off for the whole installation under **Admin → Features** (or `'api' => ['enabled' => false]` in `config.local.php`): `/api/v1` then answers 404
 and the API tokens page is hidden.
 
 | Request | |
 |---|---|
 | `GET /api/v1/pages` | all pages the token may read |
 | `GET /api/v1/pages/<path>` | Markdown and metadata (`?format=html` adds the rendered HTML) |
-| `PUT /api/v1/pages/<path>` | create or update a page — JSON `{"markdown": "…", "title", "tags", "status", "comment", "review_due", "base_revision"}` |
+| `PUT /api/v1/pages/<path>` | create or update a page — JSON `{"markdown": "…", "title", "tags", "status", "comment", "minor", "review_due", "base_revision"}` |
 | `GET /api/v1/search?q=…` | full-text search |
 
 Send the token as `Authorization: Bearer pdocu_…`. A *read* token acts as a reader, a *write*
@@ -1304,8 +1350,7 @@ Repository addresses: `https://…` (with a personal access token, stored encryp
 `ssh://…` / `git@host:path` (the web server account needs an SSH key) or `file:///…`.
 The Git directory is `data/sites/<site>/git/repo.git`; the work tree is the content folder.
 
-Git sync can be switched off for the whole installation under **Admin → Sign-in & security →
-Features** (or `'git_sync' => ['enabled' => false]` in `config.local.php`): no sync runs and the
+Git sync can be switched off for the whole installation under **Admin → Features** (or `'git_sync' => ['enabled' => false]` in `config.local.php`): no sync runs and the
 page is hidden; the settings of each site are kept.
 
 ## Backup

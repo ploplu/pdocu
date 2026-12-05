@@ -31,6 +31,7 @@ final class HistoryController extends BaseController
         private readonly SearchIndex $search,
         private readonly LockManager $locks,
         private readonly Translator $t,
+        private readonly ?\Pdocu\Stats\ContributionLog $contrib = null,
     ) {
         parent::__construct($basePath);
     }
@@ -144,6 +145,7 @@ final class HistoryController extends BaseController
         $d->modifiedBy = $user->name;
         $d->modifiedAt = self::now();
         $d->comment = $this->t->t('restored_from', ['rev' => $revId]);
+        $d->minorEdit = false;
         if ($current !== null) {
             $d->createdBy = $current->createdBy;
             $d->createdAt = $current->createdAt;
@@ -153,6 +155,7 @@ final class HistoryController extends BaseController
         $this->search->update($path, $d->title, $d->tags, $md . "
 " . $d->attachmentText(), $d->status, \Pdocu\Search\SearchIndex::extra($d));
         $this->audit($req, "page.restore", ["path" => $path, "from" => $revId]);
+        $this->contrib?->record('revert', $user->name, $path);
         View::flash('success', $this->t->t('restored'));
         $viewPath = PathGuard::basename($path) === PageRepository::INDEX ? PathGuard::parent($path) : $path;
         return $this->redirectToPage($res, $viewPath);

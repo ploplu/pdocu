@@ -1,9 +1,9 @@
 {% extends 'layout.twig' %}
+{% set admin_active = 'sites' %}
 {% block title %}{{ is_new ? t('new_site') : s.title() }}{% endblock %}
 {% block content %}
     {% import 'admin/_role_macros.twig' as m %}
     <h1>{{ is_new ? t('new_site') : s.title() }}</h1>
-    {% include 'admin/_nav.twig' with {'active': 'sites'} %}
     {% if error %}<div class="flash flash-error">{{ icon('alert') }}<div>{{ error }}</div></div>{% endif %}
 
     <form method="post" action="{{ root_url('admin/sites/save') }}">

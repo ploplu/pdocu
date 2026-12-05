@@ -52,6 +52,11 @@ final class MediaStore
         $this->attachmentTypes = array_values(array_diff(array_unique($types), PathGuard::BLOCKED_EXT, ['']));
     }
 
+    public function svgAllowed(): bool
+    {
+        return $this->allowSvg;
+    }
+
     public function attachmentsEnabled(): bool
     {
         return $this->attachmentTypes !== [];

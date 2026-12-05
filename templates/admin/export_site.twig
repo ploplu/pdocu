@@ -1,8 +1,8 @@
 {% extends 'layout.twig' %}
+{% set admin_active = 'export' %}
 {% block title %}{{ t('static_export') }}{% endblock %}
 {% block content %}
     <h1>{{ t('admin') }}</h1>
-    {% include 'admin/_nav.twig' with {'active': 'export'} %}
     <form method="post" action="{{ url('admin/export') }}" class="card">
         <input type="hidden" name="_csrf" value="{{ csrf }}">
         <div class="card-head"><h3>{{ icon('download') }} {{ t('static_export') }}</h3></div>

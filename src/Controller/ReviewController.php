@@ -153,7 +153,9 @@ final class ReviewController extends BaseController
         }
         $c = trim($page->descriptor->comment);
         $page->descriptor->comment = mb_substr(($c !== '' ? $c . ' · ' : '') . $this->t->t('approved_by', ['user' => implode(', ', array_unique($approvers))]), 0, 500);
+        $isNew = !$this->svc->repo($this->ctx->site())->pageExists($path);
         $rev = $this->svc->writer($this->ctx->site())->commit($page, $info['author']);
+        $this->svc->contributions($this->ctx->site())->record(\Pdocu\Stats\ContributionLog::kindOf($isNew, $page->descriptor->minorEdit), (string)$info['author'], $path);
         $this->store()->remove($path);
         $this->store()->decide($path, 'approved', $user->name, $note, $info['author']);
         $this->svc->locks($this->ctx->site())->release($path, '', true);

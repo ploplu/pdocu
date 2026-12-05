@@ -1,8 +1,8 @@
 {% extends 'layout.twig' %}
+{% set admin_active = 'security' %}
 {% block title %}{{ t('signin_security') }}{% endblock %}
 {% block content %}
     <h1>{{ t('admin') }}</h1>
-    {% include 'admin/_nav.twig' with {'active': 'security'} %}
     {% if error %}<div class="flash flash-error" role="alert">{{ icon('alert') }}<div>{{ error }}</div></div>{% endif %}
 
     <div class="card">
@@ -27,8 +27,6 @@
                 <p class="hint">{{ t('sec_login_ad_hint') }}{% if not ldap_available %} <strong>{{ t('sec_no_ldap_ext') }}</strong>{% endif %}</p>
                 <label class="check"><input type="checkbox" name="login_windows" value="1" {{ v['login.windows'] ? 'checked' }}> <strong>{{ t('sec_login_windows') }}</strong></label>
                 <p class="hint">{{ t('sec_login_windows_hint') }}</p>
-                <label class="check"><input type="checkbox" name="login_guest_links" value="1" {{ v['login.guest_links'] ? 'checked' }}> <strong>{{ t('guest_links') }}</strong></label>
-                <p class="hint">{{ t('sec_guest_links_hint') }}</p>
             </div>
         </div>
 
@@ -124,24 +122,27 @@
                 <label>{{ t('sec_lock_attempts') }} <input type="number" name="lock_max_attempts" min="3" max="50" value="{{ v['lock.max_attempts'] }}"></label>
                 <label>{{ t('sec_lock_minutes') }} <input type="number" name="lock_seconds" min="1" max="1440" value="{{ (v['lock.seconds'] / 60)|round }}">
                     <span class="hint">{{ t('sec_lock_hint') }}</span></label>
-                <label>{{ t('sec_session_idle') }} <input type="number" name="session_idle" min="5" max="10080" value="{{ (v['session.idle'] / 60)|round }}"></label>
-                <label>{{ t('sec_session_absolute') }} <input type="number" name="session_absolute" min="15" max="43200" value="{{ (v['session.absolute'] / 60)|round }}">
-                    <span class="hint">{{ t('sec_session_hint') }}</span></label>
             </div>
         </div>
 
-        <div class="card">
-            <div class="card-head"><h3>{{ icon('layers') }} {{ t('sec_features') }}</h3></div>
+        <div class="card" id="sessions">
+            <div class="card-head"><h3>{{ icon('clock') }} {{ t('sec_sessions') }}</h3></div>
             <div class="card-body">
-                <label class="check"><input type="checkbox" name="feature_api" value="1" {{ (v['feature.api'] ?? true) ? 'checked' }}> <strong>{{ t('sec_feature_api') }}</strong></label>
-                <p class="hint">{{ t('sec_feature_api_hint') }}</p>
-                <label class="check"><input type="checkbox" name="feature_git" value="1" {{ (v['feature.git'] ?? true) ? 'checked' }}> <strong>{{ t('git_sync') }}</strong></label>
-                <p class="hint">{{ t('sec_feature_git_hint') }}</p>
-                <label class="check"><input type="checkbox" name="feature_health" value="1" {{ (v['feature.health'] ?? true) ? 'checked' }}> <strong>{{ t('sec_feature_health') }}</strong></label>
-                <p class="hint">{{ t('sec_feature_health_hint', {'url': root_url('health')}) }}</p>
-                <label style="display:block;max-width:520px">{{ t('sec_health_token') }}
-                    <input type="text" name="health_token" value="{{ v['health.token'] }}" maxlength="200" spellcheck="false" autocomplete="off" pattern="[A-Za-z0-9._~-]*" placeholder="{{ health_token_example }}"></label>
-                <p class="hint">{{ t('sec_health_token_hint') }}</p>
+                <p class="hint" style="margin-top:0">{{ t('sec_sessions_help') }}</p>
+                <div class="form-grid">
+                    <label>{{ t('sec_session_idle') }} <input type="number" name="session_idle" min="5" max="10080" value="{{ ((v['session.idle'] ?? 28800) / 60)|round }}">
+                        <span class="hint">{{ t('sec_session_idle_hint') }}</span></label>
+                    <label>{{ t('sec_session_absolute') }} <input type="number" name="session_absolute" min="15" max="43200" value="{{ ((v['session.absolute'] ?? 86400) / 60)|round }}">
+                        <span class="hint">{{ t('sec_session_absolute_hint') }}</span></label>
+                </div>
+                <label class="check" style="margin-top:12px"><input type="checkbox" name="session_persistent" value="1" {{ v['session.persistent'] ? 'checked' }}> <strong>{{ t('sec_session_persistent') }}</strong></label>
+                <p class="hint">{{ t('sec_session_persistent_hint') }}</p>
+                <p class="hint">{{ t('sec_session_hint') }}</p>
+                <div class="inline-form" style="margin-top:12px">
+                    <button class="btn" type="submit" form="sign-out-all">{{ icon('logout') }} {{ t('sec_sign_out_all') }}</button>
+                    {% if v['session.signed_out_before'] %}<span class="muted">{{ t('sec_sign_out_all_last', {'date': v['session.signed_out_before']|date('Y-m-d H:i')}) }}</span>{% endif %}
+                </div>
+                <p class="hint">{{ t('sec_sign_out_all_hint') }}</p>
             </div>
         </div>
 
@@ -162,6 +163,9 @@
 
         <div class="save-bar"><button class="btn primary" type="submit">{{ icon('save') }} {{ t('save') }}</button></div>
         <p class="hint">{{ t('sec_file_hint', {'file': security_file}) }}</p>
+    </form>
+    <form method="post" action="{{ root_url('admin/security/sign-out-all') }}" id="sign-out-all" data-confirm="{{ t('sec_sign_out_all_confirm') }}" hidden>
+        <input type="hidden" name="_csrf" value="{{ csrf }}">
     </form>
 
     <div class="card">

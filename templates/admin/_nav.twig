@@ -1,12 +1,17 @@
-{# expects: active. Two groups: the current site (its admins) and the whole installation (superadmins).
-   One group is shown at a time; the "This site" / "General" buttons in the top bar switch between them. #}
-{% set general_pages = ['sites', 'users', 'superadmins', 'security', 'settings', 'pdf', 'backups', 'audit_all', 'update'] %}
+{# expects: active. Shown in the left sidebar in place of the folder tree (layout.twig, when a
+   template sets admin_active). Two groups: the current site (its admins) and the whole installation
+   (superadmins). One group is shown at a time; the "This site" / "General" buttons in the top bar
+   switch between them. #}
+{% set general_pages = ['sites', 'users', 'superadmins', 'security', 'features', 'settings', 'pdf', 'backups', 'audit_all', 'update'] %}
 {% set show_site = admin_site and is_admin %}
 {% set show_general = is_superadmin %}
 {% set in_general = show_general and (active in general_pages or not show_site) %}
 <nav class="admin-nav" aria-label="{{ t('admin') }}">
     {% if show_site and not in_general %}
+        <div class="sidebar-title">{{ t('admin') }} · {{ root_title }}</div>
         <div class="admin-nav-group">
+            <a href="{{ url('/') }}">{{ icon('chevron-left') }} {{ t('back_to_docs') }}</a>
+            <hr>
             <a href="{{ url('admin') }}" class="{{ active == 'site' ? 'active' : '' }}">{{ icon('activity') }} {{ t('admin_overview') }}</a>
             <a href="{{ url('admin/site') }}" class="{{ active == 'site_settings' ? 'active' : '' }}">{{ icon('settings') }} {{ t('site_settings') }}</a>
             <a href="{{ url('admin/site/roles') }}" class="{{ active == 'site_roles' ? 'active' : '' }}">{{ icon('users') }} {{ t('site_roles') }}</a>
@@ -26,11 +31,15 @@
         </div>
     {% endif %}
     {% if in_general %}
+        <div class="sidebar-title">{{ t('admin') }} · {{ t('general') }}</div>
         <div class="admin-nav-group">
+            <a href="{{ admin_site ? url('/') : root_url('/') }}">{{ icon('chevron-left') }} {{ t('back_to_docs') }}</a>
+            <hr>
             <a href="{{ root_url('admin/sites') }}" class="{{ active == 'sites' ? 'active' : '' }}">{{ icon('layers') }} {{ t('manage_sites') }}</a>
             <a href="{{ root_url('admin/users') }}" class="{{ active == 'users' ? 'active' : '' }}">{{ icon('user') }} {{ t('local_users') }}</a>
             <a href="{{ root_url('admin/superadmins') }}" class="{{ active == 'superadmins' ? 'active' : '' }}">{{ icon('key') }} {{ t('superadmins') }}</a>
             <a href="{{ root_url('admin/security') }}" class="{{ active == 'security' ? 'active' : '' }}">{{ icon('shield') }} {{ t('signin_security') }}</a>
+            <a href="{{ root_url('admin/features') }}" class="{{ active == 'features' ? 'active' : '' }}">{{ icon('toggle') }} {{ t('sec_features') }}</a>
             <a href="{{ root_url('admin/settings') }}" class="{{ active == 'settings' ? 'active' : '' }}">{{ icon('palette') }} {{ t('appearance') }}</a>
             <a href="{{ root_url('admin/pdf') }}" class="{{ active == 'pdf' ? 'active' : '' }}">{{ icon('printer') }} {{ t('pdf_layouts') }}</a>
             <a href="{{ root_url('admin/backups') }}" class="{{ active == 'backups' ? 'active' : '' }}">{{ icon('database') }} {{ t('backups') }}</a>

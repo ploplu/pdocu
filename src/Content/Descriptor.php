@@ -25,6 +25,8 @@ final class Descriptor
     public string $modifiedBy = '';
     public string $modifiedAt = '';
     public string $comment = '';
+    /** the change was marked as a minor edit (typo, formatting) */
+    public bool $minorEdit = false;
     public ?string $aclRead = null;
     public ?string $aclEdit = null;
     /** sort position among siblings (lower first; 100 = default, then by title) */
@@ -124,6 +126,7 @@ final class Descriptor
             $d->modifiedAt = $m->getAttribute('at');
         }
         $d->comment = self::text($root, 'comment');
+        $d->minorEdit = ($ce = self::el($root, 'comment')) !== null && $ce->getAttribute('minor') === '1';
         if (($o = self::text($root, 'order')) !== '' && is_numeric($o)) {
             $d->order = (int)$o;
         }
@@ -183,7 +186,11 @@ final class Descriptor
         $m->setAttribute('by', self::x($this->modifiedBy));
         $m->setAttribute('at', self::x($this->modifiedAt));
         $root->appendChild($m);
-        $root->appendChild($doc->createElement('comment'))->appendChild($doc->createTextNode(self::x($this->comment)));
+        $ce = $root->appendChild($doc->createElement('comment'));
+        $ce->appendChild($doc->createTextNode(self::x($this->comment)));
+        if ($this->minorEdit) {
+            $ce->setAttribute('minor', '1');
+        }
         if ($this->order !== 100) {
             $root->appendChild($doc->createElement('order', (string)$this->order));
         }

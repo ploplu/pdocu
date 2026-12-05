@@ -322,11 +322,12 @@ final class ContentAdminController extends BaseController
     {
         $this->guard($req);
         $q = $req->getQueryParams();
-        $tab = in_array($q['tab'] ?? '', ['links', 'review', 'usage'], true) ? (string)$q['tab'] : 'links';
+        $tab = in_array($q['tab'] ?? '', ['links', 'review', 'usage', 'contrib'], true) ? (string)$q['tab'] : 'links';
         $data = match ($tab) {
             'links' => $this->linkReport(),
             'review' => $this->reviewReport((int)($q['days'] ?? 30), (int)($q['stale'] ?? 12)),
-            'usage' => $this->usageReport((int)($q['days'] ?? 30)),
+            'usage' => $this->usageReport((int)($q['days'] ?? 30), ($q['all'] ?? '') === '1'),
+            'contrib' => $this->contributionReport((int)($q['days'] ?? 30)),
         };
         return $this->view->render($req, $res, 'admin/reports.twig', ['tab' => $tab] + $data);
     }
@@ -473,18 +474,18 @@ final class ContentAdminController extends BaseController
         return ['due' => $due, 'stale' => $stale, 'days' => $days, 'stale_months' => $months];
     }
 
-    private function usageReport(int $days): array
+    private function usageReport(int $days, bool $all = false): array
     {
         $days = in_array($days, [7, 30, 90, 365], true) ? $days : 30;
         $s = $this->svc->stats($this->site())->summary($days);
         $top = [];
-        foreach (array_slice($s['views'], 0, 25, true) as $p => $n) {
-            $p = (string)$p;
-            $top[] = ['path' => $p, 'view' => PathGuard::basename($p) === PageRepository::INDEX ? PathGuard::parent($p) : $p,
-                'title' => $this->repo()->pageExists($p) || $this->repo()->folderExists($p) ? $this->repo()->titleOf($p) : $p, 'views' => $n];
+        foreach ($all ? $s['views'] : array_slice($s['views'], 0, 25, true) as $p => $n) {
+            $top[] = $this->pageRow((string)$p) + ['views' => $n];
         }
         return [
             'days' => $days,
+            'all' => $all,
+            'view_pages' => count($s['views']),
             'stats_on' => $this->site()->stats,
             'total' => $s['total'],
             'daily' => $s['daily'],
@@ -493,5 +494,25 @@ final class ContentAdminController extends BaseController
             'searches' => array_slice($s['searches'], 0, 20, true),
             'empty_searches' => array_slice($s['empty'], 0, 20, true),
         ];
+    }
+
+    /** @return array{path:string,view:string,title:string,exists:bool} */
+    private function pageRow(string $p): array
+    {
+        $exists = $this->repo()->pageExists($p) || $this->repo()->folderExists($p);
+        return ['path' => $p, 'view' => PathGuard::basename($p) === PageRepository::INDEX ? PathGuard::parent($p) : $p,
+            'title' => $exists ? $this->repo()->titleOf($p) : $p, 'exists' => $exists];
+    }
+
+    /** Changes per user: created, edited, minor edits, deleted, reverted (0 days = all time). */
+    private function contributionReport(int $days): array
+    {
+        $days = in_array($days, [7, 30, 90, 365, 0], true) ? $days : 30;
+        $s = $this->svc->contributions($this->site())->summary($days);
+        $pages = [];
+        foreach (array_slice($s['pages'], 0, 20, true) as $p => $n) {
+            $pages[] = $this->pageRow((string)$p) + ['changes' => $n];
+        }
+        return ['days' => $days, 'users' => $s['users'], 'totals' => $s['totals'], 'pages' => $pages];
     }
 }

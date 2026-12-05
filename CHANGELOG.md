@@ -6,6 +6,34 @@ and version numbers follow [Semantic Versioning](https://semver.org/): 1.**2**.0
 
 ## [Unreleased]
 
+## [1.8.0] – 2026-12-05
+
+### Added
+- **Sessions** card in General → Sign-in & security: inactivity and maximum session length for all
+  sites, **stay signed in after closing the browser**, and **sign out everyone now**.
+- **Contribution statistics** (Admin → Reports → Contributions): per user the pages created, edits,
+  minor edits, deletions and reverts, their sum, and the most changed pages.
+- **Minor edit** checkbox in the editor (and `"minor"` in the API); marked “m” in the history.
+- Reports → Usage: **Show all** lists the views of every page, not only the top 25.
+- **Image gallery** in the editor: the images of the folder with where they are used; insert,
+  change the alt text, replace, remove from the text, delete unused files, upload.
+
+### Changed
+- The admin menus (this site / general) are now in the left sidebar instead of across the top of the
+  page; while a menu is shown there, the folder tree is hidden. A link at the top leads back to the
+  documentation.
+- Feature switches (guest links, REST API, Git sync, health check) moved from Sign-in & security to
+  their own page, **General → Features**.
+- Edit page: on screens 1000 px and wider, title, tags, version, status and the other page settings
+  sit in a column right of the editor instead of above it.
+
+### Fixed
+- Sessions could end after 24 minutes of inactivity although a longer limit was set: PHP's session
+  cleanup now follows the inactivity limit.
+- After an update, browsers could keep using the old stylesheet and scripts (for example the admin
+  menu links ran side by side in the sidebar). Asset URLs now carry a version (`app.css?v=…`).
+- Browser tab titles with special characters were escaped twice ("Sign-in &amp;amp; security").
+
 ## [1.7.1] – 2026-12-01
 
 ### Fixed
@@ -30,6 +58,9 @@ and version numbers follow [Semantic Versioning](https://semver.org/): 1.**2**.0
   older than D days; on demand, daily or `history:prune`).
 - **Health check** `GET /health` for monitoring, with details behind a token.
 - **Several approvals:** folders can require 1–3 approvals by other admins for every change.
+
+- **Image gallery** in the editor: the images of the folder with where they are used; insert,
+  change the alt text, replace, remove from the text, delete unused files, upload.
 
 ### Changed
 - The sort position of pages and folders now applies across both (folders still come first when
@@ -69,6 +100,9 @@ and version numbers follow [Semantic Versioning](https://semver.org/): 1.**2**.0
   *Copy link* and *Print* in the page menu, a print stylesheet.
 - `trash:purge` command.
 
+- **Image gallery** in the editor: the images of the folder with where they are used; insert,
+  change the alt text, replace, remove from the text, delete unused files, upload.
+
 ### Changed
 - Deleting a page or folder moves it to the recycle bin.
 - The page actions *Delete* (and the new *Move / rename*, *Copy link*, *Print*) are in a ⋯ menu.
@@ -105,6 +139,9 @@ and version numbers follow [Semantic Versioning](https://semver.org/): 1.**2**.0
 
 ### Security
 - Updated symfony/html-sanitizer (7.4.25) and twig/twig (3.31.1) for published advisories.
+
+- **Image gallery** in the editor: the images of the folder with where they are used; insert,
+  change the alt text, replace, remove from the text, delete unused files, upload.
 
 ### Changed
 - **Role mapping is per site.** `roles.xml` now lists the superadmins (plus the default roles for
@@ -174,6 +211,9 @@ and version numbers follow [Semantic Versioning](https://semver.org/): 1.**2**.0
     write, and resets OPcache afterwards.
 - `CHANGELOG.md`.
 
+- **Image gallery** in the editor: the images of the folder with where they are used; insert,
+  change the alt text, replace, remove from the text, delete unused files, upload.
+
 ### Changed
 - The updater reads downloads entry by entry, so a package with thousands of files needs about
   10 MB of memory.
@@ -222,7 +262,8 @@ First version.
 - Typemill import: pages, images, attachments and users.
 - Runs on IIS, Apache and nginx. Paths use forward slashes on Windows and Linux.
 
-[Unreleased]: https://github.com/ploplu/pdocu/compare/v1.7.1...HEAD
+[Unreleased]: https://github.com/ploplu/pdocu/compare/v1.8.0...HEAD
+[1.8.0]: https://github.com/ploplu/pdocu/compare/v1.7.1...v1.8.0
 [1.7.1]: https://github.com/ploplu/pdocu/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/ploplu/pdocu/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/ploplu/pdocu/compare/v1.5.0...v1.6.0

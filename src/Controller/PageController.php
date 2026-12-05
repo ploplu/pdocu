@@ -480,6 +480,11 @@ final class PageController extends BaseController
             }
             $this->gitDirty();
             $this->audit($req, "folder.delete", ["path" => $path, "pages" => count($pages)]);
+            if ($site !== null && $this->svc !== null) {
+                foreach ($pages as $p) {
+                    $this->svc->contributions($site)->record('delete', $user->name, $p);
+                }
+            }
             View::flash('success', $this->t->t($trash !== null ? 'moved_to_trash' : 'deleted'));
             return $this->redirectToPage($res, PathGuard::parent($path));
         }
@@ -495,6 +500,9 @@ final class PageController extends BaseController
         $this->locks->release($path, $user->name, true);
         $this->gitDirty();
         $this->audit($req, "page.delete", ["path" => $path]);
+        if ($site !== null && $this->svc !== null) {
+            $this->svc->contributions($site)->record('delete', $user->name, $path);
+        }
         View::flash('success', $this->t->t($trash !== null ? 'moved_to_trash' : 'deleted'));
         return $this->redirectToPage($res, PathGuard::parent($path));
     }
@@ -595,6 +603,9 @@ final class PageController extends BaseController
         }
         $r = $this->svc->writer($site)->submit($page, $user, $site->review, $this->repo->approvalsRequired($to));
         $this->audit($req, 'page.translate', ['path' => $to, 'of' => $source, 'lang' => $lang]);
+        if ($r['state'] !== 'review') {
+            $this->svc->contributions($site)->record('create', $user->name, $to);
+        }
         View::flash('success', $this->t->t('translation_created', ['lang' => $this->t->langName($lang)]));
         return $this->redirect($res, '/edit/' . $to);
     }

@@ -1,8 +1,8 @@
 {% extends 'layout.twig' %}
+{% set admin_active = 'users' %}
 {% block title %}{{ t('local_users') }}{% endblock %}
 {% block content %}
     <h1>{{ t('admin') }}</h1>
-    {% include 'admin/_nav.twig' with {'active': 'users'} %}
     {% if not enabled %}<div class="flash flash-warning">{{ icon('alert') }}<div>{{ t('local_users_disabled') }}</div></div>{% endif %}
 
     <div class="card">

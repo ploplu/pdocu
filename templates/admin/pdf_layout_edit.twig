@@ -1,8 +1,8 @@
 {% extends 'layout.twig' %}
+{% set admin_active = 'pdf' %}
 {% block title %}{{ is_new ? t('new_layout') : l.label() }}{% endblock %}
 {% block content %}
     <h1>{{ is_new ? t('new_layout') : l.label() }}</h1>
-    {% include 'admin/_nav.twig' with {'active': 'pdf'} %}
 
     <form method="post" action="{{ root_url('admin/pdf/save') }}" enctype="multipart/form-data">
         <input type="hidden" name="_csrf" value="{{ csrf }}">

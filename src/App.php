@@ -137,6 +137,7 @@ final class App
             PageRepository::class => fn(C $c) => $c->get(SiteServices::class)->repo($site($c)),
             HistoryStore::class => fn(C $c) => $c->get(SiteServices::class)->history($site($c)),
             LockManager::class => fn(C $c) => $c->get(SiteServices::class)->locks($site($c)),
+            \Pdocu\Stats\ContributionLog::class => fn(C $c) => $c->get(SiteServices::class)->contributions($site($c)),
             SearchIndex::class => fn(C $c) => $c->get(SiteServices::class)->index($site($c)),
             Acl::class => fn(C $c) => $c->get(SiteServices::class)->acl($site($c)),
             MediaStore::class => fn(C $c) => new MediaStore($c->get(PageRepository::class),
@@ -221,7 +222,8 @@ final class App
                 $c->get(Acl::class), $c->get(WebLinkResolver::class), $c->get(Translator::class)),
             HistoryController::class => fn(C $c) => new HistoryController($link($c), $c->get(PageRepository::class), $c->get(HistoryStore::class),
                 $c->get(Acl::class), $c->get(View::class), $c->get(MarkdownRenderer::class), $c->get(WebLinkResolver::class),
-                $c->get(SearchIndex::class), $c->get(LockManager::class), $c->get(Translator::class)),
+                $c->get(SearchIndex::class), $c->get(LockManager::class), $c->get(Translator::class),
+                $c->get(\Pdocu\Stats\ContributionLog::class)),
             SearchController::class => fn(C $c) => new SearchController($link($c), $c->get(SiteContext::class),
                 $c->get(SiteServices::class), $c->get(RoleResolver::class), $c->get(View::class)),
             ExportController::class => fn(C $c) => new ExportController($link($c), $c->get(PageRepository::class), $c->get(Acl::class),
@@ -302,7 +304,9 @@ final class App
             array_key_exists('session_domain', $config) ? ($config['session_domain'] === null || $config['session_domain'] === false ? null : (string)$config['session_domain']) : 'auto',
             (int)($session['idle_timeout'] ?? 28800),
             (int)($session['absolute_timeout'] ?? 86400),
-            $container->get(SiteRegistry::class)->concreteHosts()));
+            $container->get(SiteRegistry::class)->concreteHosts(),
+            !empty($session['persistent']),
+            (int)($session['signed_out_before'] ?? 0)));
 
         $errors = $app->addErrorMiddleware(!empty($config['debug']), true, true);
         $errors->setDefaultErrorHandler(new ErrorRenderer($app, $container, !empty($config['debug'])));
@@ -388,6 +392,8 @@ final class App
         $app->post('/api/unlock[/{path:.*}]', [EditController::class, 'releaseLock']);
 
         $app->post('/api/media', [MediaController::class, 'upload']);
+        $app->get('/api/media/list', [MediaController::class, 'gallery']);
+        $app->post('/api/media/delete', [MediaController::class, 'deleteImage']);
         $app->get('/media/{path:.+}', [MediaController::class, 'serve']);
 
         $app->get('/translate/{path:.+}', [PageController::class, 'translateForm']);
@@ -459,6 +465,9 @@ final class App
             $g->post('/security', [\Pdocu\Controller\SecurityController::class, 'save']);
             $g->post('/security/ad-test', [\Pdocu\Controller\SecurityController::class, 'adTest']);
             $g->post('/security/mfa-reset', [\Pdocu\Controller\SecurityController::class, 'mfaReset']);
+            $g->post('/security/sign-out-all', [\Pdocu\Controller\SecurityController::class, 'signOutAll']);
+            $g->get('/features', [\Pdocu\Controller\SecurityController::class, 'features']);
+            $g->post('/features', [\Pdocu\Controller\SecurityController::class, 'saveFeatures']);
             $g->get('/settings', [SettingsController::class, 'settings']);
             $g->post('/settings', [SettingsController::class, 'saveSettings']);
             $g->get('/pdf', [SettingsController::class, 'layouts']);

@@ -1,8 +1,8 @@
 {% extends 'layout.twig' %}
+{% set admin_active = 'api' %}
 {% block title %}{{ t('api_tokens') }}{% endblock %}
 {% block content %}
     <h1>{{ t('admin') }}</h1>
-    {% include 'admin/_nav.twig' with {'active': 'api'} %}
     <p class="hint">{{ t('api_help') }}</p>
 
     {% if new_token %}

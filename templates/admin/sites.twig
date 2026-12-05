@@ -1,8 +1,8 @@
 {% extends 'layout.twig' %}
+{% set admin_active = 'sites' %}
 {% block title %}{{ t('manage_sites') }}{% endblock %}
 {% block content %}
     <h1>{{ t('admin') }}</h1>
-    {% include 'admin/_nav.twig' with {'active': 'sites'} %}
     {% if implicit %}<div class="flash flash-info">{{ icon('info') }}<div>{{ t('sites_implicit') }}</div></div>{% endif %}
 
     <div class="card">

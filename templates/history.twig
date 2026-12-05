@@ -31,7 +31,7 @@
                             <td class="nowrap"><a href="{{ url('history/' ~ path) }}?rev={{ r.id }}">{{ r.id|rev_date }}</a></td>
                             <td class="nowrap">v{{ r.descriptor.versionLabel() }} · {{ t('rev_short') }} {{ r.descriptor.revision }}</td>
                             <td>{{ r.descriptor.modifiedBy }}</td>
-                            <td>{{ r.descriptor.comment }}</td>
+                            <td>{% if r.descriptor.minorEdit %}<abbr class="badge-minor" title="{{ t('minor_edit') }}">m</abbr> {% endif %}{{ r.descriptor.comment }}</td>
                             <td>{{ t('status_' ~ r.descriptor.status) }}</td>
                             <td class="nowrap">
                                 {% if loop.first and exists %}<span class="badge badge-accent">{{ t('current') }}</span>

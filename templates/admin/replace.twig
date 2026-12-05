@@ -1,8 +1,8 @@
 {% extends 'layout.twig' %}
+{% set admin_active = 'replace' %}
 {% block title %}{{ t('find_replace') }}{% endblock %}
 {% block content %}
     <h1>{{ t('admin') }}</h1>
-    {% include 'admin/_nav.twig' with {'active': 'replace'} %}
     <p class="hint">{{ t('find_replace_help') }}</p>
 
     <form method="get" action="{{ url('admin/replace') }}" class="card">

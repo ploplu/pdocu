@@ -15,6 +15,18 @@ final class TwigExtension extends AbstractExtension
     {
     }
 
+    /** "?v=…" from the modification time of a file in public/assets (empty if missing). */
+    public static function version(string $p): string
+    {
+        static $cache = [];
+        $p = ltrim(explode('?', $p, 2)[0], '/');
+        if (!array_key_exists($p, $cache)) {
+            $t = str_contains($p, '..') ? false : @filemtime(dirname(__DIR__, 2) . '/public/assets/' . $p);
+            $cache[$p] = $t ? '?v=' . base_convert((string)$t, 10, 36) : '';
+        }
+        return $cache[$p];
+    }
+
     public function getFunctions(): array
     {
         return [
@@ -23,7 +35,8 @@ final class TwigExtension extends AbstractExtension
             new TwigFunction('page_url', fn(string $path): string => $this->ctx->linkBase() . ($path === '' ? '/' : '/p/' . $path)),
             // site independent links (assets, /login/, /start)
             new TwigFunction('root_url', fn(string $p = '/'): string => $this->ctx->basePath() . '/' . ltrim($p, '/')),
-            new TwigFunction('asset', fn(string $p): string => $this->ctx->basePath() . '/assets/' . ltrim($p, '/')),
+            // ?v=<file time>: browsers fetch changed CSS / JS right after an update instead of a cached copy
+            new TwigFunction('asset', fn(string $p): string => $this->ctx->basePath() . '/assets/' . ltrim($p, '/') . self::version($p)),
             new TwigFunction('icon', static fn(string $name, string $class = ''): string => Icons::svg($name, $class), ['is_safe' => ['html']]),
             new TwigFunction('t', fn(string $key, array $params = []): string => $this->translator->t($key, $params)),
         ];

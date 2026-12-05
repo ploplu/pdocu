@@ -11,6 +11,8 @@ use Psr\Http\Server\RequestHandlerInterface;
 /**
  * Hardened PHP session: strict mode (no session fixation with forged ids),
  * cookies only, HttpOnly + SameSite=Lax (+ Secure on HTTPS), idle and absolute timeout.
+ * With $persistent the cookie outlives the browser (until the absolute timeout); sessions
+ * started before $signedOutBefore (Admin → "Sign out everyone") are ended.
  */
 final class SessionMiddleware implements MiddlewareInterface
 {
@@ -30,6 +32,8 @@ final class SessionMiddleware implements MiddlewareInterface
         private readonly int $idleTimeout = 28800,       // 8 h
         private readonly int $absoluteTimeout = 86400,   // 24 h
         private readonly array $siteHosts = [],
+        private readonly bool $persistent = false,
+        private readonly int $signedOutBefore = 0,
     ) {
     }
 
@@ -103,10 +107,12 @@ final class SessionMiddleware implements MiddlewareInterface
             ini_set('session.use_trans_sid', '0');
             // caching headers are set per response (SecurityMiddleware / asset controllers)
             session_cache_limiter('');
+            // PHP's garbage collection must not remove sessions before the idle timeout (default: 24 min)
+            ini_set('session.gc_maxlifetime', (string)max(1440, $this->idleTimeout));
             $domain = $this->domainFor($request->getUri()->getHost());
             session_name($domain !== '' ? self::SHARED_NAME : self::HOST_NAME);
             session_set_cookie_params([
-                'lifetime' => 0,
+                'lifetime' => $this->persistent ? $this->absoluteTimeout : 0,
                 'path' => $this->basePath === '' ? '/' : $this->basePath . '/',
                 'domain' => $domain,
                 'secure' => $https,
@@ -118,7 +124,8 @@ final class SessionMiddleware implements MiddlewareInterface
             $now = time();
             $last = (int)($_SESSION['pdocu_last'] ?? $now);
             $start = (int)($_SESSION['pdocu_start'] ?? $now);
-            if ($now - $last > $this->idleTimeout || $now - $start > $this->absoluteTimeout) {
+            if ($now - $last > $this->idleTimeout || $now - $start > $this->absoluteTimeout
+                || ($this->signedOutBefore > 0 && $start < $this->signedOutBefore)) {
                 $_SESSION = [];
                 session_regenerate_id(true);
                 $start = $now;

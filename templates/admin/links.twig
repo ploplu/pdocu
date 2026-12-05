@@ -1,8 +1,8 @@
 {% extends 'layout.twig' %}
+{% set admin_active = 'links' %}
 {% block title %}{{ t('guest_links') }}{% endblock %}
 {% block content %}
     <h1>{{ t('admin') }}</h1>
-    {% include 'admin/_nav.twig' with {'active': 'links'} %}
 
     {% if not enabled %}
         <div class="flash flash-error">{{ icon('alert') }}<div>{{ t('links_disabled') }}</div></div>

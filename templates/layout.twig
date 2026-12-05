@@ -10,8 +10,9 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="referrer" content="same-origin">
-    {% set page_title = block('title') is defined ? block('title')|trim : root_title %}
-    <title>{{ page_title }}{% if site and site.title() != page_title %} · {{ site.title() }}{% endif %} · {{ app_name }}</title>
+    {% set page_title = block('title') is defined ? block('title')|trim : root_title|e %}
+    {# page_title is the already escaped output of the title block: print it as is #}
+    <title>{{ page_title|raw }}{% if site and site.title()|e != page_title %} · {{ site.title() }}{% endif %} · {{ app_name }}</title>
     {# resolves light/dark before the first paint (no flash) #}
     <script src="{{ asset('js/scheme.js') }}"></script>
     <link rel="stylesheet" href="{{ asset('css/app.css') }}">
@@ -73,7 +74,7 @@
             </div>
         </details>
         {# admin: the current site (its admins) and the whole installation (superadmins) #}
-        {% set in_general_admin = current_uri matches '#/admin/(sites|users|superadmins|security|settings|pdf|backups|audit/all|update)(/|\\?|$)#' %}
+        {% set in_general_admin = current_uri matches '#/admin/(sites|users|superadmins|security|features|settings|pdf|backups|audit/all|update)(/|\\?|$)#' %}
         {% set in_site_admin = not in_general_admin and current_uri matches '#/(admin|review)(/|\\?|$)#' %}
         {% if admin_site and is_admin %}
             <a href="{{ url('admin') }}" class="{{ in_site_admin ? 'active' : '' }}"{% if in_site_admin %} aria-current="true"{% endif %}
@@ -135,7 +136,9 @@
 <div class="shell">
     {% block sidebar %}
     <aside class="sidebar" id="sidebar">
-        {% if site %}
+        {% if admin_active is defined and ((admin_site and is_admin) or is_superadmin) %}
+            {% include 'admin/_nav.twig' with {'active': admin_active} %}
+        {% elseif site %}
             {% if versions|length %}
                 <details class="menu version-picker">
                     <summary title="{{ t('doc_version') }}">{{ icon('layers') }} <span>{% for v in versions %}{% if v.active %}{{ v.label }}{% endif %}{% endfor %}</span> {{ icon('chevron-down') }}</summary>

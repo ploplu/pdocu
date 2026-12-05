@@ -27,6 +27,84 @@ final class MediaController extends BaseController
         parent::__construct($basePath);
     }
 
+    /**
+     * Folder of the page being edited, if the user may edit there.
+     * @return array{0:?string,1:?ResponseInterface} [folder, error response]
+     */
+    private function editFolder(ServerRequestInterface $req, ResponseInterface $res, string $pageParam): array
+    {
+        try {
+            $page = PathGuard::normalize($pageParam);
+        } catch (InvalidPathException) {
+            return [null, $this->json($res, ['error' => 'Invalid page'], 400)];
+        }
+        $folder = $this->repo->folderExists($page) && PathGuard::basename($page) !== PageRepository::INDEX
+            ? $page : PathGuard::parent($page);
+        if (!$this->repo->folderExists($folder)) {
+            return [null, $this->json($res, ['error' => 'Folder not found'], 404)];
+        }
+        $user = $this->user($req);
+        $allowed = $this->repo->pageExists($page) ? $this->acl->canEdit($user, $page) : $this->acl->canEditFolder($user, $folder);
+        if (!$allowed) {
+            return [null, $this->json($res, ['error' => $this->t->t('err_no_edit')], 403)];
+        }
+        return [$folder, null];
+    }
+
+    /** GET /api/media/list?page=… — images of the page's folder with the pages that use them (editor gallery) */
+    public function gallery(ServerRequestInterface $req, ResponseInterface $res): ResponseInterface
+    {
+        $q = $req->getQueryParams();
+        [$folder, $error] = $this->editFolder($req, $res, is_string($q['page'] ?? null) ? $q['page'] : '');
+        if ($error !== null) {
+            return $error;
+        }
+        $page = PathGuard::normalize((string)$q['page']);
+        $mu = new \Pdocu\Content\MediaUsage($this->repo);
+        $usage = $mu->usage($folder);
+        $user = $this->user($req);
+        $images = [];
+        foreach ($mu->images($folder) as $img) {
+            $others = [];
+            foreach ($usage[$img['file']] ?? [] as $p) {
+                if ($p !== $page) {
+                    // pages the user may not read are counted, not named
+                    $others[] = $this->acl->canRead($user, $p) ? ['path' => $p, 'title' => $this->repo->titleOf($p)] : ['path' => '', 'title' => ''];
+                }
+            }
+            $images[] = $img + [
+                'url' => $this->links->mediaUrl($folder, $img['file']),
+                'relative' => PageRepository::MEDIA_DIR . '/' . $img['file'],
+                'saved_here' => in_array($page, $usage[$img['file']] ?? [], true),
+                'others' => $others,
+            ];
+        }
+        return $this->json($res, ['folder' => $folder, 'images' => $images]);
+    }
+
+    /** POST /api/media/delete (page, file) — deletes an image no other page uses */
+    public function deleteImage(ServerRequestInterface $req, ResponseInterface $res): ResponseInterface
+    {
+        $b = $this->body($req);
+        [$folder, $error] = $this->editFolder($req, $res, $this->str($b, 'page'));
+        if ($error !== null) {
+            return $error;
+        }
+        $page = PathGuard::normalize($this->str($b, 'page'));
+        $file = $this->str($b, 'file');
+        $abs = $this->media->fileIn($folder, $file);
+        if ($abs === null || !in_array(strtolower(pathinfo($file, PATHINFO_EXTENSION)), \Pdocu\Content\MediaUsage::IMAGE_EXT, true)) {
+            return $this->json($res, ['error' => 'Not found'], 404);
+        }
+        $users = array_values(array_diff((new \Pdocu\Content\MediaUsage($this->repo))->usage($folder)[$file] ?? [], [$page]));
+        if ($users !== []) {
+            return $this->json($res, ['error' => $this->t->t('gallery_in_use', ['count' => count($users)])], 409);
+        }
+        @unlink($abs);
+        $this->audit($req, 'media.delete', ['folder' => $folder, 'file' => $file]);
+        return $this->json($res, ['ok' => true]);
+    }
+
     /** POST /api/media  (multipart: file, page) → {url, name, markdown} */
     public function upload(ServerRequestInterface $req, ResponseInterface $res): ResponseInterface
     {

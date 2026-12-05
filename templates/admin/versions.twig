@@ -1,8 +1,8 @@
 {% extends 'layout.twig' %}
+{% set admin_active = 'versions' %}
 {% block title %}{{ t('doc_versions') }}{% endblock %}
 {% block content %}
     <h1>{{ t('admin') }}</h1>
-    {% include 'admin/_nav.twig' with {'active': 'versions'} %}
     <p class="hint">{{ t('versions_help') }}</p>
 
     <form method="post" action="{{ url('admin/versions') }}" class="card" data-busy="{{ t('working') }}">

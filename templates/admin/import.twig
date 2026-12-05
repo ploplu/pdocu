@@ -1,8 +1,8 @@
 {% extends 'layout.twig' %}
+{% set admin_active = 'import' %}
 {% block title %}{{ t('import') }}{% endblock %}
 {% block content %}
     <h1>{{ t('admin') }}</h1>
-    {% include 'admin/_nav.twig' with {'active': 'import'} %}
     <p class="hint">{{ t('import_help') }}</p>
 
     {% if report %}

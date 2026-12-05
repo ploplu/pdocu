@@ -60,6 +60,9 @@ final class SecuritySettings
         'lock.seconds' => [['local_users', 'lockout_seconds'], 'int', 60, 86400],
         'session.idle' => [['session', 'idle_timeout'], 'int', 300, 604800],
         'session.absolute' => [['session', 'absolute_timeout'], 'int', 900, 2592000],
+        'session.persistent' => [['session', 'persistent'], 'bool'],
+        // set by "Sign out everyone" (not part of the form)
+        'session.signed_out_before' => [['session', 'signed_out_before'], 'int', 0, PHP_INT_MAX],
 
         'sec.external_images' => [['security', 'external_images'], 'bool'],
         'sec.allow_svg' => [['allow_svg'], 'bool'],
@@ -71,6 +74,9 @@ final class SecuritySettings
         'feature.health' => [['health', 'enabled'], 'bool'],
         'health.token' => [['health', 'token'], 'string', 0, 200],
     ];
+
+    /** edited in Admin → Features instead of Sign-in & security */
+    public const FEATURE_KEYS = ['login.guest_links', 'feature.api', 'feature.git', 'feature.health', 'health.token'];
 
     private array $values = [];
 
@@ -172,6 +178,15 @@ final class SecuritySettings
             }
         }
         AtomicFile::write($this->file, (string)json_encode($this->values, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+    }
+
+    /** Stores one value as is (no form validation). */
+    public function set(string $key, mixed $value): void
+    {
+        if (isset(self::FIELDS[$key])) {
+            $this->values[$key] = $value;
+            AtomicFile::write($this->file, (string)json_encode($this->values, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+        }
     }
 
     public function clearSecret(string $key): void

@@ -1,8 +1,8 @@
 {% extends 'layout.twig' %}
+{% set admin_active = 'trash' %}
 {% block title %}{{ t('trash') }}{% endblock %}
 {% block content %}
     <h1>{{ t('admin') }}</h1>
-    {% include 'admin/_nav.twig' with {'active': 'trash'} %}
     <p class="hint">{{ t('trash_help') }}</p>
 
     <div class="card">
